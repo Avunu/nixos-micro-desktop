@@ -81,7 +81,6 @@ in
         "rd.systemd.show_status=false"
         "systemd.show_status=false"
         "rd.udev.log_level=3"
-        "splash"
         # transparent_hugepage= lives in system/memory.nix, set from
         # microDesktop.transparentHugepages.
         "udev.log_priority=3"
@@ -103,8 +102,10 @@ in
         })
         ({ timeout = mkDefault 2; })
       ];
+      # "splash" on the kernel command line comes from the plymouth module
+      # itself, so it is not listed here.
       plymouth = {
-        enable = mkDefault true;
+        enable = mkDefault (cfg.bootSplash == "plymouth");
       };
       # boot.supportedFilesystems lives in system/storage.nix: which drivers
       # and tools are worth carrying follows from microDesktop.rootFilesystem.
@@ -126,6 +127,12 @@ in
         cleanOnBoot = mkDefault true;
         useTmpfs = mkDefault true;
       };
+    };
+
+    # Both splashes are chosen through microDesktop.bootSplash. bootvine's own
+    # module wires it into the initrd and into stage 2.
+    services = {
+      bootvine.enable = mkDefault (cfg.bootSplash == "bootvine");
     };
 
     console = {

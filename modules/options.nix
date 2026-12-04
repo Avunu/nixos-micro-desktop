@@ -11,6 +11,32 @@ with lib;
           "legacy"
         ];
       };
+      # Hidden from the installer wizard: the choice does not matter at install
+      # time, and a consumer flake sets it. Same reasoning as the enable*
+      # options below.
+      bootSplash = mkOption {
+        default = "plymouth";
+        description = ''
+          The boot splash, shown from the initrd until the display manager
+          takes the console.
+
+          - `plymouth`: a graphical splash with the logo. The default.
+          - `bootvine`: a live tree of the systemd jobs that are running, drawn
+            on the console (tty12). It shows what the boot is waiting for, and it
+            hands the console back once the display manager is up. It also runs
+            for shutdown. Its own module is in nixpkgs as `services.bootvine`.
+
+          Plymouth is enabled only for `plymouth` and bootvine only for
+          `bootvine`. Both are set with `mkDefault`, so assigning
+          `boot.plymouth.enable` or `services.bootvine.enable` directly still
+          wins.
+        '';
+        type = types.enum [
+          "plymouth"
+          "bootvine"
+        ];
+        visible = false;
+      };
       compressionLevel = mkOption {
         default = "fast";
         description = ''
