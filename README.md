@@ -104,6 +104,7 @@ Everything is under `microDesktop.*`. See [modules/options.nix](modules/options.
 | extraPackages | [ ] | System packages for this machine |
 | enableAppImage, enableFileIndexing, enableFingerprint, enableScanning | false | Closure trims, hidden from the installer wizard (about 220–400 MB each) |
 | transparentHugepages | auto | auto, madvise or never. `auto` picks at boot from installed RAM. Hidden from the installer wizard |
+| bootSplash | plymouth | plymouth (graphical splash) or bootvine (systemd job tree on tty12). Hidden from the installer wizard |
 
 Anything else is plain NixOS. The module sets its defaults with `mkDefault`, so ordinary assignments in your flake override them.
 
