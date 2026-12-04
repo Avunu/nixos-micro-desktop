@@ -49,7 +49,7 @@ in
         # fbcon is built into the kernel (not a loadable module), so it
         # must not be listed here — doing so breaks the modules-shrunk
         # initrd build. The framebuffer console is configured via the
-        # `fbcon=vc:2-6` kernel parameter below.
+        # `fbcon=vc:2-12` kernel parameter below.
         systemd = {
           tpm2.enable = mkDefault true;
         };
@@ -61,7 +61,10 @@ in
         "audit=0"
         "boot.shell_on_fail"
         "console=tty0"
-        "fbcon=vc:2-6"
+        # Framebuffer console on VTs 2-12, leaving VT 1 out as before. The
+        # range has to reach 12: bootvine draws on tty12, and a VT outside
+        # it gets the dummy console, so bootvine ran and drew to nothing.
+        "fbcon=vc:2-12"
         # Note: i915.enable_guc removed - not all Intel GPUs support GuC/HuC
         # Add it per-device in local flake if needed (Gen9+ with firmware support)
         "i915.modeset=1"
