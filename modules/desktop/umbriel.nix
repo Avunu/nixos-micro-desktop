@@ -33,7 +33,7 @@ let
         bottom = 0;
       };
       scrolling = {
-        center_focused = false;
+        center_focused = "never";
       };
     };
 
@@ -69,15 +69,34 @@ let
       };
     };
 
-    # Every chord niri bound is declared here explicitly rather than left to
-    # umbriel's own built-in keymap: umbriel's defaults are pre-1.0 and
-    # explicitly "not a stability promise" upstream, so relying on them
-    # matching niri by coincidence would be fragile.
+    # Every chord niri bound is declared here explicitly. Umbriel loads its
+    # built-in keymap only when no config file exists at all; once
+    # ~/.config/umbriel/config.toml exists, the active binds are exactly the
+    # ones the config files declare. So this table is the whole keymap: a
+    # chord left out here (Mod+Period, Mod+V) is not bound and reaches the
+    # focused app.
+    #
+    # Action syntax: the action name, then space-separated arguments, as in
+    # `spawn ghostty` or `window-modify-primary-extent -0.1` (see `umbriel
+    # msg --help`). Umbriel ignores a bind whose action does not parse, with
+    # only a warning, so run `umbriel config validate` after changing these.
+    #
+    # Umbriel repeats spawn binds while the key is held, so the launcher and
+    # panel toggles set repeat = false to stop them from flickering.
     keybinds = {
       # Apps and session
-      "Mod+Ctrl+R" = "spawn:restart-shell";
-      "Mod+T" = "spawn:ghostty";
-      "Print" = "spawn:noctalia msg screenshot-region";
+      "Mod+Ctrl+R" = {
+        action = "spawn restart-shell";
+        repeat = false;
+      };
+      "Mod+T" = {
+        action = "spawn ghostty";
+        repeat = false;
+      };
+      "Print" = {
+        action = "spawn noctalia msg screenshot-region";
+        repeat = false;
+      };
 
       # Focus navigation
       "Mod+H" = "window-focus-left";
@@ -112,16 +131,19 @@ let
       "Mod+Ctrl+Page_Down" = "column-move-to-workspace-next";
 
       # Column/window sizing
-      "Mod+Equal" = "window-modify-width:0.1";
-      "Mod+Minus" = "window-modify-width:-0.1";
-      "Mod+Shift+Equal" = "window-modify-height:0.1";
-      "Mod+Shift+Minus" = "window-modify-height:-0.1";
-      "Mod+R" = "window-cycle-width";
+      "Mod+Equal" = "window-modify-primary-extent +0.1";
+      "Mod+Minus" = "window-modify-primary-extent -0.1";
+      "Mod+Shift+Equal" = "window-modify-secondary-extent +0.1";
+      "Mod+Shift+Minus" = "window-modify-secondary-extent -0.1";
+      "Mod+R" = "window-cycle-primary-extent";
 
       # Window state. Mod+F/Mod+Shift+F are deliberately swapped from
       # umbriel's own suggested convention (fullscreen/maximize) to match
       # niri's (maximize/fullscreen).
-      "Mod+Q" = "window-close";
+      "Mod+Q" = {
+        action = "window-close";
+        repeat = false;
+      };
       "Mod+F" = "window-toggle-maximize";
       "Mod+Shift+F" = "window-toggle-fullscreen";
       "Mod+C" = "column-center";
@@ -154,61 +176,135 @@ let
       "Mod+Shift+Page_Down" = "workspace-move-down";
 
       # System
-      "Mod+Shift+E" = "session-quit";
-      "Mod+Shift+P" = "dpms-off";
-      "Mod+Shift+Slash" = "cheatsheet-open";
+      "Mod+Shift+E" = {
+        action = "session-quit";
+        repeat = false;
+      };
+      "Mod+Shift+P" = {
+        action = "dpms-off";
+        repeat = false;
+      };
+      "Mod+Shift+Slash" = {
+        action = "cheatsheet-open";
+        repeat = false;
+      };
 
       # Keyboard backlight
       "Mod+Alt+XF86MonBrightnessDown" = {
-        action = "spawn:brightnessctl --device=*::kbd_backlight set 5%-";
+        action = "spawn brightnessctl '--device=*::kbd_backlight' set 5%-";
         allow_when_locked = true;
       };
       "Mod+Alt+XF86MonBrightnessUp" = {
-        action = "spawn:brightnessctl --device=*::kbd_backlight set +5%";
+        action = "spawn brightnessctl '--device=*::kbd_backlight' set +5%";
         allow_when_locked = true;
       };
 
-      # Noctalia IPC. Mod+Comma deliberately overrides umbriel's built-in
-      # window-consume-left, matching niri which left Comma free for this.
-      "Mod+Alt+L" = "spawn:noctalia msg session lock";
+      # Noctalia IPC. brightness-up/down take `[target] [step]`, so they are
+      # called bare (current monitor, default step) instead of passing a
+      # step that would be read as the target.
+      "Mod+Alt+L" = {
+        action = "spawn noctalia msg session lock";
+        repeat = false;
+      };
       "Mod+Alt+N" = {
-        action = "spawn:noctalia msg nightlight-toggle";
+        action = "spawn noctalia msg nightlight-toggle";
         allow_when_locked = true;
       };
-      "Mod+Comma" = "spawn:noctalia msg settings-toggle";
-      "Mod+N" = "spawn:noctalia msg panel-toggle control-center";
-      "Mod+Space" = "spawn:noctalia msg panel-toggle launcher";
-      "Mod+X" = "spawn:noctalia msg panel-toggle session";
+      "Mod+Comma" = {
+        action = "spawn noctalia msg settings-toggle";
+        repeat = false;
+      };
+      "Mod+N" = {
+        action = "spawn noctalia msg panel-toggle control-center";
+        repeat = false;
+      };
+      "Mod+Space" = {
+        action = "spawn noctalia msg panel-toggle launcher";
+        repeat = false;
+      };
+      "Mod+X" = {
+        action = "spawn noctalia msg panel-toggle session";
+        repeat = false;
+      };
 
       # Media keys
       "XF86AudioLowerVolume" = {
-        action = "spawn:noctalia msg volume-down 3";
+        action = "spawn noctalia msg volume-down 3";
         allow_when_locked = true;
       };
       "XF86AudioMicMute" = {
-        action = "spawn:noctalia msg mic-mute";
+        action = "spawn noctalia msg mic-mute";
         allow_when_locked = true;
       };
       "XF86AudioMute" = {
-        action = "spawn:noctalia msg volume-mute";
+        action = "spawn noctalia msg volume-mute";
         allow_when_locked = true;
       };
       "XF86AudioRaiseVolume" = {
-        action = "spawn:noctalia msg volume-up 3";
+        action = "spawn noctalia msg volume-up 3";
         allow_when_locked = true;
       };
       "XF86MonBrightnessDown" = {
-        action = "spawn:noctalia msg brightness-down 5";
+        action = "spawn noctalia msg brightness-down";
         allow_when_locked = true;
       };
       "XF86MonBrightnessUp" = {
-        action = "spawn:noctalia msg brightness-up 5";
+        action = "spawn noctalia msg brightness-up";
         allow_when_locked = true;
       };
     };
   };
 
   umbrielGeneratedToml = tomlFormat.generate "umbriel-generated.toml" umbrielSettings;
+
+  # Make sure an existing config.toml includes umbriel-generated.toml. Noctalia
+  # (or the user) may create config.toml before this module ever runs, and
+  # writing the include only when the file was missing left the generated
+  # settings unloaded on such machines. This edits only the `files` array
+  # of the `[include]` table, putting the generated file first so later
+  # includes (noctalia.toml) and config.toml itself still override it, and
+  # leaves the rest of the file alone. A file that already names
+  # umbriel-generated.toml is not touched.
+  ensureUmbrielInclude = pkgs.writeShellScript "umbriel-ensure-include" ''
+    set -eu
+    conf="$1"
+    entry='"umbriel-generated.toml"'
+
+    if [ ! -f "$conf" ]; then
+      printf '%s\n' '[include]' "files = [$entry]" > "$conf"
+      exit 0
+    fi
+
+    if ${pkgs.gnugrep}/bin/grep -q 'umbriel-generated\.toml' "$conf"; then
+      exit 0
+    fi
+
+    tmp="$(mktemp "$conf.XXXXXX")"
+    ${pkgs.gawk}/bin/awk -v entry="$entry" '
+      function header(line) { return line ~ /^[ \t]*\[/ }
+      {
+        if (header($0)) {
+          # Leaving [include] without a files key: add one at its end.
+          if (inInclude && !done) { print "files = [" entry "]"; done = 1 }
+          inInclude = ($0 ~ /^[ \t]*\[[ \t]*include[ \t]*\][ \t]*(#.*)?$/)
+          if (inInclude) seen = 1
+        } else if (inInclude && !done && $0 ~ /^[ \t]*files[ \t]*=[ \t]*\[/) {
+          if ($0 ~ /=[ \t]*\[[ \t]*\]/) sub(/\[[ \t]*\]/, "[" entry "]")
+          else sub(/\[/, "[" entry ", ")
+          done = 1
+        }
+        print
+      }
+      END {
+        if (inInclude && !done) { print "files = [" entry "]"; done = 1 }
+        # No [include] table at all. Appending it after [include.optional]
+        # is valid TOML: a super-table may be defined after its sub-table.
+        if (!seen) { print ""; print "[include]"; print "files = [" entry "]" }
+      }
+    ' "$conf" > "$tmp"
+    cp -p "$conf" "$conf.bak"
+    mv "$tmp" "$conf"
+  '';
 in
 {
   config = mkIf usesUmbriel {
@@ -249,13 +345,11 @@ in
           # Always update the Nix-managed settings from the store.
           cp ${umbrielGeneratedToml} "$UMBRIEL_CONFIG_DIR/umbriel-generated.toml"
 
-          # Create config.toml only if it doesn't exist: it includes the
-          # generated settings and is otherwise the user's personal-override
-          # file (see the comment on umbrielSettings above for why the
-          # includer/included roles run this way round).
-          if [ ! -f "$UMBRIEL_CONFIG_DIR/config.toml" ]; then
-            printf '%s\n' '[include]' 'files = ["umbriel-generated.toml"]' > "$UMBRIEL_CONFIG_DIR/config.toml"
-          fi
+          # config.toml is the user's personal-override file and is never
+          # replaced (see the comment on umbrielSettings above for why the
+          # includer/included roles run this way round); this only creates
+          # it, or adds the generated file to its [include] list.
+          ${ensureUmbrielInclude} "$UMBRIEL_CONFIG_DIR/config.toml"
 
           chown -R ${cfg.username}:users "$USER_HOME/.config"
           fi
