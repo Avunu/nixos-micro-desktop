@@ -1,0 +1,385 @@
+# Builds the installed system and publishes to the project's binary cache
+# (nixos-micro-desktop.cachix.org) exactly what cache.nixos.org cannot serve.
+#
+# What the cache is for. Every installed machine rebuilds from nixos-unstable
+# daily (system-upgrade, modules/system/nix.nix), and this configuration forces
+# a handful of derivations to be built locally each time: the patched fcitx5
+# that lets the clipboard picker show 20 rows (modules/desktop/input-method.nix),
+# the trimmed linux-firmware copy (modules/system/hardware.nix), and the NixOS
+# system derivations themselves, which are on no cache anywhere. This job
+# builds them once so a machine downloads them instead. (The Qt, GTK and
+# configtool addons are not among them: input-method.nix leaves them as the
+# cache.nixos.org builds.)
+#
+# A cache hit needs the machine's nixpkgs to be the very revision built here.
+# A store path is a function of its inputs, so a machine that has moved to a
+# newer nixos-unstable than this lock builds locally, exactly as it did before
+# the cache existed. That is the cost of the cache being optional, and it is
+# why the lock has to trail nixos-unstable closely: dependabot.yml bumps it
+# daily with no cooldown, and the machines upgrade daily.
+#
+# Triggers:
+#
+#   * `pull_request` — the required check, and ALSO where the cache gets
+#     filled for Dependabot's flake-lock bumps (below). That second part is
+#     load-bearing: dependabot-auto-merge.yml merges them as GITHUB_TOKEN,
+#     and GitHub raises no `push` event for a merge its own token performs.
+#     If publishing waited for `main` it would never happen for exactly the
+#     pull requests this pipeline exists for. A store path is a function of
+#     the flake's inputs, not of the commit that carried them, so what such a
+#     pull request builds is what its squash-merge produces.
+#   * `push` to `main` — human merges and direct pushes.
+#   * `schedule`, nightly — republishes whatever an earlier run could not push
+#     and catches nixpkgs or installer drift no commit caused.
+#   * `workflow_dispatch`, to re-run by hand.
+#
+# What runs for a given change. The build is the expensive part (and the only
+# part that can publish), so a `changes` job decides first, from the files a
+# pull request or push touched, which of the others have anything to say:
+#
+#   * `build + publish binary cache` — flake.nix, flake.lock, modules/,
+#     configs/, scripts/, installer/: everything that can change what the
+#     installed system is. Plus this file, so a change to the pipeline is
+#     exercised before it lands rather than by the nightly run.
+#   * `nixfmt` — any *.nix, and flake.lock, since a nixpkgs bump moves the
+#     formatter the check runs.
+#   * Neither — the README, .github/ other than this file, .vscode/,
+#     local/install.sh. The `ci` check still reports, green, in seconds.
+#
+# `schedule` and `workflow_dispatch` always run everything: they exist to
+# catch what no commit caused. A push to `main` is judged by the range it
+# brought in, so a docs-only push after a red build does not retry it; the
+# nightly run does.
+#
+# This is a job-level `if`, not a `paths:` filter on the trigger, on purpose.
+# A workflow skipped by `paths:` never reports its status, and a required
+# check that never reports leaves the pull request pending forever — the
+# ruleset on `main` names `ci`, so `ci` has to exist on every pull request.
+#
+# What may publish, and why that is narrower than "any pull request". Whoever
+# holds CACHIX_AUTH_TOKEN can upload a signed NAR under ANY store path, and
+# input-addressed paths are not checked against their contents, so a token
+# exposed to pull-request code could plant a path that every machine then
+# substitutes as trusted. So the publish step runs only for runs of `main`
+# and for a pull request that Dependabot authored from a `dependabot/nix/`
+# branch of this repository — a change to flake.lock and nothing else.
+# Every other pull request builds and does not publish.
+#
+# Secrets on a Dependabot pull request resolve against the SEPARATE Dependabot
+# secret store, so CACHIX_AUTH_TOKEN has to be added twice: once under Actions
+# secrets (main, nightly) and once under Dependabot secrets. Miss the second
+# and every auto-merged bump builds green and publishes nothing; the publish
+# step says so rather than passing quietly.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# magic-nix-cache-action needs id-token: write to scope its GitHub Actions
+# cache entries; nothing else here needs more than read.
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  changes:
+    name: what changed
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted","nixos"]') }}
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.scope.outputs.build }}
+      format: ${{ steps.scope.outputs.format }}
+    steps:
+      # Full history: a push's `before` commit has to be reachable to diff
+      # against. The repository is small.
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          build_re='^(flake\.nix|flake\.lock|modules/|configs/|scripts/|installer/|\.github/workflows/ci\.yml$)'
+          format_re='(\.nix|^flake\.lock)$'
+
+          # Anything this cannot diff is treated as "everything changed": a
+          # needless build is the cheap way to be wrong.
+          case "$EVENT" in
+            pull_request)
+              # HEAD is GitHub's merge of the pull request into its base, so
+              # its first parent is that base and this is the pull request's
+              # own change.
+              range="HEAD^1 HEAD" ;;
+            push)
+              if [ -n "$BEFORE" ] && [ "${BEFORE//0/}" != "" ] \
+                 && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+                range="$BEFORE HEAD"
+              else
+                range=""
+              fi ;;
+            *)
+              range="" ;;
+          esac
+
+          if [ -z "$range" ]; then
+            echo "$EVENT: no range to diff; running everything"
+            echo "build=true"  >> "$GITHUB_OUTPUT"
+            echo "format=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # shellcheck disable=SC2086
+          files="$(git diff --name-only $range)"
+          echo "changed files ($range):"
+          printf '  %s\n' $files
+
+          if grep -Eq "$build_re" <<<"$files"; then b=true; else b=false; fi
+          if grep -Eq "$format_re" <<<"$files"; then f=true; else f=false; fi
+          echo "build=$b"  | tee -a "$GITHUB_OUTPUT"
+          echo "format=$f" | tee -a "$GITHUB_OUTPUT"
+
+  # Cheap and separate from the build because it has a wider trigger:
+  # local/flake.nix is formatted by it but is not part of any system built
+  # below.
+  #
+  # `--inputs-from .` resolves `nixpkgs` through this flake's own lock
+  # rather than the runner's registry, so the formatter is the one the
+  # lock pins and a registry drift cannot make this step flap.
+  format:
+    name: nixfmt
+    needs: changes
+    if: needs.changes.outputs.format == 'true'
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted","nixos"]') }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: DeterminateSystems/nix-installer-action@v23
+        if: runner.environment == 'github-hosted'
+        with:
+          determinate: false
+
+      - name: nixfmt --check
+        run: |
+          nix run --inputs-from . nixpkgs#nixfmt -- --check \
+            flake.nix local/flake.nix modules/*.nix modules/*/*.nix
+
+  build:
+    name: build + publish binary cache
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted","nixos"]') }}
+    # The installer step that sets these is skipped on the self-hosted runner.
+    env:
+      NIX_CONFIG: |
+        accept-flake-config = true
+        narinfo-cache-negative-ttl = 0
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # `determinate: false` — nothing here needs Determinate Nix, and with it
+      # on, determinate-nixd tries to log into FlakeHub on every run and
+      # annotates green builds with the failure.
+      - uses: DeterminateSystems/nix-installer-action@v23
+        if: runner.environment == 'github-hosted'
+        with:
+          determinate: false
+          # flake.nix declares the project cache in `nixConfig`. Accepting it
+          # lets a run PULL what an earlier revision already published (the
+          # patched fcitx5, mostly) instead of rebuilding it.
+          extra-conf: |
+            accept-flake-config = true
+            # 4 vCPU. Two jobs of two cores drains a queue of small
+            # derivations faster than one job of four — the opposite trade
+            # from the target machines, which is why modules/system/nix.nix
+            # does not say this.
+            max-jobs = 2
+            cores = 2
+            # This job exists to notice when something stops being cached;
+            # it must never trust a remembered "that path is missing".
+            narinfo-cache-negative-ttl = 0
+
+      # Backs /nix/store with the GitHub Actions cache. cache.nixos.org serves
+      # the nixpkgs half of the closure on its own; what this recovers between
+      # runs is what was BUILT here last time and has not changed.
+      # `use-flakehub: false` — this isn't a FlakeHub flake, and without it
+      # the action logs an authentication-failure annotation on every run.
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+        if: runner.environment == 'github-hosted'
+        with:
+          diagnostic-endpoint: ""
+          use-flakehub: false
+
+      # cachix-action installs `cachix` into the Nix user profile; on the
+      # self-hosted runner no installer step has put that profile on PATH.
+      - name: Put the Nix user profile on PATH
+        if: runner.environment == 'self-hosted'
+        run: |
+          echo "$HOME/.nix-profile/bin" >> "$GITHUB_PATH"
+          echo "${XDG_STATE_HOME:-$HOME/.local/state}/nix/profile/bin" >> "$GITHUB_PATH"
+
+      # Installs the `cachix` binary and configures the cache as a
+      # substituter. Pushing is deliberately NOT delegated to this action: its
+      # daemon mode registers a Nix post-build-hook that pushes every path
+      # built during the job, and magic-nix-cache above already owns that
+      # hook. The explicit push below sends exactly the runtime closure
+      # instead, which is also the smaller set — build-time-only inputs (the
+      # 1.8 GB upstream linux-firmware the trim is cut from, for one) are
+      # paths no installed machine ever asks for.
+      - uses: cachix/cachix-action@v17
+        with:
+          name: nixos-micro-desktop
+          skipPush: true
+
+      # Evaluation alone, both systems, before the build: the cheap gate for
+      # an overlay argument or NixOS option that a nixpkgs bump renamed
+      # underneath this repository. installTemplate is what the guided
+      # installer bakes. Today it evaluates to the same system as `install`,
+      # so the second pass costs nothing; it stays here so that the day the
+      # two diverge, the one the installer ships is still gated.
+      - name: Evaluate both systems
+        run: |
+          set -euo pipefail
+          for c in install installTemplate; do
+            printf '%-16s ' "$c"
+            nix eval --raw ".#nixosConfigurations.$c.config.system.build.toplevel.drvPath"
+            echo
+          done
+
+      - name: Build the installed system
+        run: |
+          df -h / | tail -1
+          nix build -L -o result .#nixosConfigurations.install.config.system.build.toplevel
+          df -h / | tail -1
+
+      # What only we can serve. A path that arrived from any cache carries
+      # that cache's signature, so an EMPTY `signatures` array is the set
+      # cache.nixos.org cannot provide: the locally built derivations listed
+      # at the top of this file, and the system derivations. This is the
+      # heuristic cachix-action's own daemon uses; doing it by hand is what
+      # lets the set be the RUNTIME closure of ./result rather than everything
+      # the job happened to build.
+      #
+      # `nix path-info --json` has had three shapes: an ARRAY on older Nix, an
+      # OBJECT keyed by store path on 2.20+, and `{info: {<hash-name>: …},
+      # storeDir}` for `--json-format 2`. Normalise all three so the query
+      # reads the same whichever Nix the runner gets.
+      - name: Determine what cache.nixos.org cannot serve
+        run: |
+          set -euo pipefail
+          nix path-info --json --recursive ./result \
+            | jq 'if type == "array" then .
+                  elif has("info") then .storeDir as $d | .info | to_entries
+                    | map({path: ($d + "/" + .key)} + .value)
+                  else to_entries | map({path: .key} + .value) end' \
+            | jq -r '.[] | select((.signatures // []) | length == 0) | .path' \
+            | sort -u > unsigned.txt
+          echo "$(grep -c . unsigned.txt || true) paths only this cache can serve:"
+          sed 's|^/nix/store/[a-z0-9]*-|  |' unsigned.txt
+
+      # Cachix additionally subtracts its configured upstream caches
+      # server-side, and cache.nixos.org is an upstream on every new cache —
+      # so even a path that lost its signature on the way through the Actions
+      # cache is not uploaded twice.
+      #
+      # Paths go as ARGUMENTS, not on stdin — `cachix push` documents only
+      # `CACHE-NAME [PATHS...]` — and `xargs -r` makes an empty set a no-op
+      # rather than a hang. Empty is normal: it means this lock was already
+      # published.
+      #
+      # Only where the header says (runs of `main`; Dependabot's nix pull
+      # requests). The author is `pull_request.user.login`, NOT `github.actor`:
+      # the actor is whoever triggered the run and changes on a manual re-run,
+      # while the author of a Dependabot branch never does. The repository
+      # comparison keeps a fork's branch of the same name from qualifying.
+      #
+      # `continue-on-error`, because a cache is an optimisation. A failed push
+      # must not turn a green build red and hold a Dependabot merge; the
+      # nightly run publishes what this one could not, and the worst case in
+      # between is today's behaviour, a machine that builds locally.
+      - name: Publish to Cachix
+        if: >-
+          (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'pull_request' &&
+           github.event.pull_request.user.login == 'dependabot[bot]' &&
+           github.event.pull_request.head.repo.full_name == github.repository &&
+           startsWith(github.event.pull_request.head.ref, 'dependabot/nix/'))
+        continue-on-error: true
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CACHIX_AUTH_TOKEN:-}" ]; then
+            echo "::warning::CACHIX_AUTH_TOKEN is empty on this run, so nothing was"\
+                 "published. On a Dependabot pull request it means the token is missing"\
+                 "from the DEPENDABOT secret store; otherwise, from Actions secrets."
+            exit 0
+          fi
+          xargs -r cachix push nixos-micro-desktop < unsigned.txt
+
+      # What one revision costs the cache's 5 GB budget, measured rather than
+      # estimated, and written where the next person to wonder will look.
+      # Caches store the compressed form; zstd is what Cachix uses and is on
+      # the runner image.
+      - name: Report what this revision costs the cache
+        if: always() && hashFiles('unsigned.txt') != ''
+        run: |
+          set -euo pipefail
+          total=0
+          rows=""
+          while IFS= read -r p; do
+            [ -n "$p" ] || continue
+            n="$(nix-store --dump "$p" | zstd -19 -T0 | wc -c)"
+            total=$((total + n))
+            rows="${rows}| \`$(basename "$p")\` | $(numfmt --to=iec "$n") |"$'\n'
+          done < unsigned.txt
+          {
+            echo "## Binary-cache cost of this revision"
+            echo
+            echo "| Store path | Compressed |"
+            echo "|---|---:|"
+            printf '%s' "$rows"
+            echo "| **Total** | **$(numfmt --to=iec "$total")** |"
+            echo
+            printf 'Runtime closure of the whole system: '
+            nix path-info -Sh ./result | awk '{print $2, $3}'
+            echo
+            echo "Cachix's open-source tier is 5 GB and collects least-recently-used first."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The single status check the branch ruleset on `main` names, and the one
+  # dependabot-auto-merge.yml asserts exists before it arms auto-merge. One
+  # aggregate rather than the job itself so that adding a second job later
+  # never means editing the ruleset — and so the name stays `ci` however the
+  # jobs above are reorganised.
+  ci:
+    if: always()
+    needs: [changes, format, build]
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted","nixos"]') }}
+    steps:
+      - name: Gate
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          # `skipped` is a pass: it is what a job reports when `changes`
+          # found nothing for it to check.
+          for result in $RESULTS; do
+            if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
+              echo "::error::a required job reported '$result'"
+              exit 1
+            fi
+          done

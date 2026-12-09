@@ -11,6 +11,32 @@ with lib;
           "legacy"
         ];
       };
+      # Hidden from the installer wizard: the choice does not matter at install
+      # time, and a consumer flake sets it. Same reasoning as the enable*
+      # options below.
+      bootSplash = mkOption {
+        default = "plymouth";
+        description = ''
+          The boot splash, shown from the initrd until the display manager
+          takes the console.
+
+          - `plymouth`: a graphical splash with the logo. The default.
+          - `bootvine`: a live tree of the systemd jobs that are running, drawn
+            on the console (tty12). It shows what the boot is waiting for, and it
+            hands the console back once the display manager is up. It also runs
+            for shutdown. Its own module is in nixpkgs as `services.bootvine`.
+
+          Plymouth is enabled only for `plymouth` and bootvine only for
+          `bootvine`. Both are set with `mkDefault`, so assigning
+          `boot.plymouth.enable` or `services.bootvine.enable` directly still
+          wins.
+        '';
+        type = types.enum [
+          "plymouth"
+          "bootvine"
+        ];
+        visible = false;
+      };
       compressionLevel = mkOption {
         default = "fast";
         description = ''
@@ -60,7 +86,7 @@ with lib;
           Which desktop shell to run.
 
           - `gnome`: GNOME Shell on Mutter, with GDM.
-          - `dms`: DankMaterialShell on niri, with the DMS greeter.
+          - `dms`: Dux Shell on niri, with the Dux greeter.
           - `noctalia`: Noctalia on umbriel, with the Noctalia greeter.
 
           All three share the same GNOME core apps and services; only the
@@ -227,20 +253,20 @@ with lib;
         description = ''
           Size of the disk swap partition, in GiB. 0 leaves it out entirely.
 
-          This is the second swap tier, not the first: zram sits above it at
-          priority 100 (see `zramSwap` in system/storage.nix), so the kernel
-          fills compressed RAM before it touches the disk. What the partition
-          actually buys is hibernation, which needs a resume device at least
-          as large as RAM, plus somewhere to go when zram is full instead of
-          the OOM killer.
+          zswap sits in front of it (see the `zswap.*` kernel params in
+          system/storage.nix, active whenever this is above 0), compressing
+          pages into a RAM-resident pool before the kernel ever touches the
+          disk. What the partition actually buys is hibernation, which needs
+          a resume device at least as large as RAM, plus somewhere to go
+          when the zswap pool is full instead of the OOM killer.
 
           Which makes 8 GiB a default, not a recommendation. Size it against
           the machine in front of you: at least RAM if you want hibernation
           to work, and rather less than 8 GiB is reasonable on a small disk
           where the space is worth more than a tier that is only reached
           under real pressure. At 0 there is no swap partition, no
-          `swapDevices` entry, no `boot.resumeDevice` and no hibernation —
-          zram alone.
+          `swapDevices` entry, no `boot.resumeDevice`, no hibernation, and
+          zswap has nothing to compress into — no swap at all.
 
           Install-time, like `rootFilesystem`, but harmless to change
           afterwards rather than dangerous: nothing repartitions on rebuild,
@@ -274,6 +300,57 @@ with lib;
         default = "America/New_York";
         description = "System timezone";
         type = types.str;
+      };
+      transparentHugepages = mkOption {
+        default = "auto";
+        description = ''
+          Transparent hugepage (THP) policy.
+
+          The cost of THP is not the huge pages themselves. While THP is
+          enabled, the kernel raises `vm.min_free_kbytes` so that it always
+          has free pageblocks to build huge pages from, and that reserve can
+          never be used by anything else. It barely scales with RAM: about
+          66 MB on an 8 GB laptop, against about 11 MB with THP off. That is
+          a large share of a 4 GB machine and a rounding error on a 32 GB
+          one. The return is small on either: very few desktop applications
+          ask for huge pages with madvise(MADV_HUGEPAGE).
+
+          - `auto`: `never` on machines with less than 10 GiB of usable RAM
+            (every 8 GB machine and below), `madvise` from 12 GB up. Decided
+            at boot, because evaluation cannot see the hardware: the kernel
+            starts with THP off, and an early oneshot turns it on where the
+            RAM is there.
+          - `madvise`: huge pages for applications that ask for them, with
+            the reserve. Fedora's and Ubuntu's default. The kernel's own
+            default is `always`, which leaves khugepaged compacting memory in
+            the background for processes that never asked, and is felt as
+            latency on a desktop, so it is not offered here.
+          - `never`: no THP and no reserve.
+        '';
+        type = types.enum [
+          "auto"
+          "madvise"
+          "never"
+        ];
+        # A tuning knob with a default that fits the hardware, not a question
+        # for the installer wizard.
+        visible = false;
+      };
+      upgradeFlake = mkOption {
+        default = null;
+        example = "github:Owner/host-repo#default";
+        description = ''
+          Flake the daily system-upgrade timer switches to.
+
+          null (the default) upgrades the machine's own /etc/nixos: update its
+          lock file, then rebuild if anything moved. A flake reference instead
+          makes the machine track that flake as published — no local lock file
+          to update, the reference's own lock is what it runs — so a repo that
+          holds the machine's configuration is the one place it changes.
+          A private GitHub repo needs `access-tokens` in nix.conf for root.
+        '';
+        type = types.nullOr types.str;
+        visible = false;
       };
       username = mkOption {
         default = "user";

@@ -62,7 +62,6 @@ in
             # Aspell Dictionaries
             (pkgs.aspellWithDicts (dicts: [
               dicts.en
-              dicts.en-computers
             ]))
             # Hunspell Dictionaries
             (pkgs.hunspell.withDicts (dicts: [
@@ -75,7 +74,7 @@ in
             adwaita-qt6
             darkly
             decibels
-            dsearch
+            dux-search
             ffmpeg-headless
             ffmpegthumbnailer
             gcr_4
@@ -233,9 +232,12 @@ in
         roboto-serif
         roboto-slab
 
-        # Greeter/shell fonts (DankMaterialShell and Noctalia both want these)
+        # Greeter/shell fonts (Dux Shell and Noctalia both want these)
         inter
         material-symbols
+
+        # Postscript fonts (for legacy apps)
+        gyre-fonts
       ];
     };
 
@@ -255,6 +257,9 @@ in
         enable = mkDefault cfg.enableAppImage;
       };
       dconf = {
+        enable = mkDefault true;
+      };
+      fish = {
         enable = mkDefault true;
       };
       gnupg = {
@@ -317,7 +322,7 @@ in
         # root filesystem is transparently compressed, so every re-read is also
         # a decompression.
         #
-        # File-name search still works with this off, and `dsearch` (in
+        # File-name search still works with this off, and `dux-search` (in
         # systemPackages above) covers fuzzy filesystem search independently —
         # it has no tinysparql dependency.
         localsearch = {

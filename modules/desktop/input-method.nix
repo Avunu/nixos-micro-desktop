@@ -25,6 +25,41 @@ let
 in
 {
   config = {
+    # Patched fcitx5: lets the clipboard picker show more than 10 rows per
+    # page. Upstream's clipboard addon takes its page size from the global
+    # Behavior/DefaultPageSize, which is capped at 10 (IntConstrain(1, 10)) —
+    # a larger value is rejected on load and silently falls back to 5. The
+    # patch adds a clipboard-only `PageSize` option (max 30, same as "Number
+    # of entries") and pads the row labels, since rows past the tenth have no
+    # digit selection key and classicui throws on a missing label.
+    #
+    # Only fcitx5-with-addons is pointed at the patched package; the top-level
+    # `fcitx5` is left alone on purpose. The Qt5/Qt6 input-method modules, the
+    # GTK one and fcitx5-configtool all depend on `fcitx5`, so patching it
+    # there would rebuild every one of them locally — the Qt ones, and the
+    # KDE-framework configtool above all, are by far the slowest builds on
+    # this system. Left alone they stay the cache.nixos.org builds, which is
+    # safe: the patch touches only the clipboard addon, so nothing they link
+    # against changes, and the picker lives in the daemon, not in them.
+    #
+    # The module builds its package from `pkgs.qt6Packages.fcitx5-with-addons`,
+    # so that is the attribute the override has to land on.
+    nixpkgs.overlays = [
+      (_final: prev: {
+        qt6Packages = prev.qt6Packages.overrideScope (
+          _qfinal: qprev: {
+            fcitx5-with-addons = qprev.fcitx5-with-addons.override {
+              fcitx5 = prev.fcitx5.overrideAttrs (old: {
+                patches = (old.patches or [ ]) ++ [
+                  ../../configs/fcitx5/patches/clipboard-page-size.patch
+                ];
+              });
+            };
+          }
+        );
+      })
+    ];
+
     environment = {
       pathsToLink = [
         # fcitx5 classicui themes (micro-material) resolve via
@@ -86,6 +121,9 @@ in
                   ClearPasswordAfter = 30;
                   IgnorePasswordFromPasswordManager = "True";
                   "Number of entries" = 30;
+                  # Rows shown at once (needs the fcitx5 patch above; the
+                  # entries past this page are reached with Right/Page_Down).
+                  PageSize = 20;
                   ShowPassword = "False";
                 };
                 sections = {
@@ -116,10 +154,6 @@ in
               };
             };
             globalOptions = {
-              # Add this block to control the candidate menu item count
-              globalSection = {
-                PageSize = 30;
-              };
               # Disable IM trigger / group-switch hotkeys (single IM only) —
               # every "Hotkey/*Keys" entry below set to {} is disabled.
               # Candidate nav for both pickers: Up/Down = prev/next candidate,

@@ -1,10 +1,39 @@
 {
+  config,
   lib,
   pkgs,
   ...
 }:
 with lib;
 let
+  cfg = config.microDesktop;
+
+  # Below this much RAM, microDesktop.transparentHugepages = "auto" leaves
+  # THP off. MemTotal, in KiB, so it sits under what the firmware and kernel
+  # keep back from the nominal size: every 8 GB machine stays under it, and
+  # every 12 GB machine is over it. See the option for the reasoning.
+  thpMadviseMinKiB = 10 * 1024 * 1024;
+
+  # The "auto" half that cannot be decided at evaluation time. The kernel
+  # boots with THP off, so a small machine never pays for the reserve. This
+  # turns it back on where RAM is plentiful enough that the reserve no longer
+  # matters. Writing the sysfs file stops or starts khugepaged and makes the
+  # kernel recompute min_free_kbytes either way (start_stop_khugepaged() →
+  # set_recommended_min_free_kbytes() in mm/khugepaged.c), so this ends up
+  # where `transparent_hugepage=madvise` on the command line would.
+  thpAutoScript = pkgs.writeShellScript "transparent-hugepage-auto" ''
+    total=0
+    while read -r key value _; do
+      if [ "$key" = MemTotal: ]; then
+        total=$value
+        break
+      fi
+    done < /proc/meminfo
+    if [ "$total" -ge ${toString thpMadviseMinKiB} ]; then
+      echo madvise > /sys/kernel/mm/transparent_hugepage/enabled
+    fi
+  '';
+
   # Attributes runaway `shmem` growth back to the process holding it.
   #
   # Sessions were being destroyed by global OOM kills in which ~100% of
@@ -71,29 +100,49 @@ in
 {
   config = {
     boot = {
+      kernelParams = [
+        # Memory allocation profiling (CONFIG_MEM_ALLOC_PROFILING) is on by
+        # default in the NixOS kernel: every allocation site in the kernel is
+        # tagged and counted, for /proc/allocinfo. That costs about 6 MB of
+        # tracking tables plus a little work on every kernel allocation, all
+        # for a debugging aid. "never" rather than 0, because 0 only stops the
+        # counting and the tables are already allocated by then. The sysctl.
+        # prefix is required: bare `mem_profiling=` is not a kernel parameter,
+        # and the kernel passes it to init without any effect.
+        "sysctl.vm.mem_profiling=never"
+        # KFENCE, a sampling memory-safety debugger. Its 2 MB pool is
+        # reserved at boot whether or not anything ever trips it.
+        "kfence.sample_interval=0"
+        # Boot with THP off under every setting except "madvise". See
+        # thpAutoScript above for how "auto" turns it back on.
+        "transparent_hugepage=${if cfg.transparentHugepages == "madvise" then "madvise" else "never"}"
+      ];
       kernel = {
         sysctl = {
           # Stop the kernel compacting memory speculatively in the background.
           # Compaction exists to produce contiguous high-order pages, and with
-          # transparent_hugepage=madvise on the kernel command line almost
-          # nothing here asks for them — so proactive compaction is CPU and
-          # page migration spent on a supply nobody is drawing from. On-demand
+          # transparent hugepages off or limited to madvise, almost nothing
+          # here asks for them, so proactive compaction is CPU and page
+          # migration spent on a supply nobody is drawing from. On-demand
           # compaction still happens when an allocation actually needs it.
           "vm.compaction_proactiveness" = mkDefault 0;
+          # Same reasoning, applied to reclaim. After a fragmentation event the
+          # kernel temporarily raises the watermarks (by 150% at the default
+          # 15000) so that kswapd reclaims extra memory, giving compaction
+          # whole pageblocks to rebuild. On a desktop that shows up as bursts
+          # of reclaim and swap-out that nothing asked for, and it is the same
+          # supply of high-order pages compaction_proactiveness = 0 stops
+          # producing.
+          "vm.watermark_boost_factor" = mkDefault 0;
           "vm.dirty_background_ratio" = mkDefault 5; # Start background writeback early
           "vm.dirty_ratio" = mkDefault 10; # default; elevated values increase unreclaimable memory pressure
-          # Single-page swap reads, which is what zram wants: a zram fault is
-          # a decompression, so reading seven neighbouring pages that nobody
-          # asked for is seven decompressions wasted. zram is the swap of
-          # consequence here — it sits at priority 100, above the disk swap
-          # partition microDesktop.swapSizeGiB creates (see system/storage.nix)
-          # — so it is the tier to tune for. The cost is that the disk
-          # partition, once anything reaches it, reads a page at a time and is
-          # correspondingly slow. That tier is a last-resort safety net and a
-          # hibernation target, not a working set, so the trade is the right
-          # way round.
-          "vm.page-cluster" = mkDefault 0;
-          "vm.swappiness" = mkDefault 100; # zram benefits from eager compression; 100 avoids OOM before zram fills
+          # zswap benefits from eager swapping: a page sent to swap lands in
+          # its RAM-resident compressed pool first (see the zswap kernel
+          # params in system/storage.nix), which is nearly as cheap as not
+          # swapping at all, and only spills to the disk swap partition once
+          # that pool fills. 100 favors swap over reclaim and avoids OOM
+          # before the pool is exhausted.
+          "vm.swappiness" = mkDefault 100;
           "vm.vfs_cache_pressure" = mkDefault 50; # Keep inodes/dentries cached longer for SQLite
         };
       };
@@ -147,6 +196,18 @@ in
           };
         };
 
+        transparent-hugepage-auto = mkIf (cfg.transparentHugepages == "auto") {
+          before = [ "sysinit.target" ];
+          description = "Enable transparent hugepages when RAM allows";
+          serviceConfig = {
+            ExecStart = thpAutoScript;
+            RemainAfterExit = true;
+            Type = "oneshot";
+          };
+          unitConfig.DefaultDependencies = false;
+          wantedBy = [ "sysinit.target" ];
+        };
+
         # Lower the floor under the whole user session.
         #
         # systemd ships user@.service with OOMScoreAdjust=100, and a
@@ -172,11 +233,14 @@ in
       slices = {
         # ManagedOOMSwap=kill: when swap crosses SwapUsedLimit (90% by
         # default) oomd kills the cgroup with the highest swap usage.
-        # This is the earliest trustworthy signal available here — zram
-        # is the only swap of consequence and it filled to 100% before
-        # every one of the recorded OOM storms, minutes ahead of the
-        # kernel's own reaction. The NixOS oomd module only wires up the
-        # pressure-based knobs, so set the swap one directly.
+        # This is the earliest trustworthy signal available here: the
+        # zswap pool in front of the disk swap partition (see
+        # system/storage.nix) is what fills first under real pressure,
+        # minutes ahead of the kernel's own OOM reaction — the same
+        # dynamic that previously made zram's fill level the leading
+        # indicator, before this module switched to zswap. The NixOS
+        # oomd module only wires up the pressure-based knobs, so set the
+        # swap one directly.
         "-".sliceConfig.ManagedOOMSwap = mkDefault "kill";
 
         # Every GUI app (a code editor, a browser, anything launched onto
@@ -187,11 +251,36 @@ in
         # flake check -L` run (evaluation plus several parallel NixOS VM
         # tests, unbounded by max-jobs) ballooned inside a VS Code scope
         # and oomd killed the editor rather than the job. MemoryHigh only
-        # throttles reclaim — pushing the offending app into zram, same as
-        # the nix-daemon case — so a heavy but finite job slows down
-        # instead of taking the whole session's swap budget with it before
-        # the hard kill ever has to choose a victim.
-        "app".sliceConfig.MemoryHigh = mkDefault "70%";
+        # throttles reclaim — pushing the offending app into the zswap
+        # pool, same as the nix-daemon case — so a heavy but finite job
+        # slows down instead of taking the whole session's swap budget
+        # with it before the hard kill ever has to choose a victim.
+        #
+        # That last sentence used to be true unconditionally; under zswap
+        # it only holds up to a point. Per cgroup-v2.rst, memory.zswap.current
+        # "is also considered when checking the memory.max limit" — a page
+        # pushed into the zswap pool is still compressed RAM, and it never
+        # leaves app.slice's memory.current the way a page swapped to zram
+        # used to. Reclaim under MemoryHigh can therefore thrash instead of
+        # making room: the slice keeps re-hitting its ceiling, PSI pressure
+        # climbs, and oomd's pressure kill (enableUserSlices above) ends up
+        # killing the very editor scope this was meant to protect — observed
+        # with VS Code's own test-suite runs, not just a stray `nix flake
+        # check`.
+        #
+        # MemoryZSwapMax bounds how much of that compressed pool app.slice
+        # may hold before overflow spills to the real disk swap partition
+        # (system/storage.nix) instead — which, being genuine disk-backed
+        # swap, *does* leave memory.current again. 15%, under the 20%
+        # system-wide zswap.max_pool_percent, leaves headroom for other
+        # slices while giving a large burst somewhere to go besides
+        # thrashing against MemoryHigh. MemoryHigh moves up alongside it —
+        # 70% was calibrated to zram's looser accounting and is now a
+        # harder ceiling than intended for the same workload.
+        "app".sliceConfig = {
+          MemoryHigh = mkDefault "85%";
+          MemoryZSwapMax = mkDefault "15%";
+        };
       };
 
       timers = {

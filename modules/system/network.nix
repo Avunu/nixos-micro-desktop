@@ -52,10 +52,10 @@ in
         enable = mkDefault true;
         nssmdns4 = mkDefault true;
         nssmdns6 = mkDefault true;
-        publish = {
-          addresses = mkDefault true;
-          enable = mkDefault true;
-          workstation = mkDefault true;
+        settings.publish = {
+          publish-addresses = mkDefault true;
+          disable-publishing = mkDefault false;
+          publish-workstation = mkDefault true;
         };
       };
       openssh = mkIf cfg.enableSsh {
@@ -64,6 +64,10 @@ in
           PasswordAuthentication = cfg.sshPasswordAuth;
           PermitRootLogin = cfg.sshRootLogin;
         };
+        # Socket-activate sshd, like cupsd below. SSH into a desktop is
+        # occasional, and the listening daemon (about 4 MB) only needs to
+        # exist while someone is connected.
+        startWhenNeeded = mkDefault true;
       };
       printing = {
         browsed = {
