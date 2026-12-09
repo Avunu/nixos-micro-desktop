@@ -69,6 +69,18 @@ let
       };
     };
 
+    # niri's default: resting the pointer in the top-left corner toggles the
+    # overview, with no delay. Umbriel's corners default to 500 ms; 0 matches
+    # niri. Corners stay inactive over fullscreen windows and while the
+    # launcher (an exclusive-keyboard layer) is open.
+    hot_corners = {
+      top_left = {
+        enabled = true;
+        delay_ms = 0;
+        action = "overview-toggle";
+      };
+    };
+
     # Every chord niri bound is declared here explicitly. Umbriel loads its
     # built-in keymap only when no config file exists at all; once
     # ~/.config/umbriel/config.toml exists, the active binds are exactly the
@@ -147,6 +159,19 @@ let
       "Mod+F" = "window-toggle-maximize";
       "Mod+Shift+F" = "window-toggle-fullscreen";
       "Mod+C" = "column-center";
+
+      # Overview. Mod+O is niri's (and umbriel's built-in) overview key. The
+      # spread overview on Mod+Shift+O is added in umbrielV1Keybinds below.
+      "Mod+O" = {
+        action = "overview-toggle";
+        repeat = false;
+      };
+
+      # Alt+Tab switcher, as Noctalia documents it for umbriel. `hold`
+      # commits the selection when Alt is released (Noctalia detects the
+      # release itself); a quick tap returns to the previous window.
+      "Alt+Tab" = "spawn noctalia msg window-switcher hold";
+      "Alt+Shift+Tab" = "spawn noctalia msg window-switcher hold reverse";
       # Closest equivalent to niri's always-expel; umbriel merges consume
       # and expel into one bidirectional action.
       "Mod+Shift+Period" = "window-consume-or-expel-right";
@@ -252,6 +277,30 @@ let
         action = "spawn noctalia msg brightness-up";
         allow_when_locked = true;
       };
+    }
+    // optionalAttrs umbrielIsV1 umbrielV1Keybinds;
+  };
+
+  # Binds whose actions first shipped in umbriel v1.0.0. An older umbriel
+  # drops an unknown action with a warning banner at every login, so these
+  # are written only once the installed package has them, and nixpkgs
+  # moving to v1.0.0 turns them on with no edit here.
+  #
+  # nixpkgs versions umbriel as `0-unstable-YYYY-MM-DD` snapshots until it
+  # packages a release, so a snapshot counts from 2026-12-04, the day
+  # `overview-toggle spread` landed upstream (commit 653d790f).
+  umbrielVersion = config.programs.umbriel.package.version;
+  umbrielIsV1 =
+    if hasPrefix "0-unstable-" umbrielVersion then
+      removePrefix "0-unstable-" umbrielVersion >= "2026-12-04"
+    else
+      versionAtLeast umbrielVersion "1.0.0";
+
+  umbrielV1Keybinds = {
+    # The spread: every window from every workspace in one flat grid.
+    "Mod+Shift+O" = {
+      action = "overview-toggle spread";
+      repeat = false;
     };
   };
 
