@@ -35,11 +35,6 @@ let
     "wpblur"
   ];
 
-  # Noctalia writes its generated theme (focus-ring/border colours) here and
-  # expects the user config to include it. Like the DMS files above, niri
-  # refuses to load a config whose `include` target is missing.
-  shellIncludes = optional (cfg.desktopShell == "noctalia") "noctalia";
-
   # Include order is precedence order: later files win. NiriMod's file comes
   # before the shell-generated ones so a shell's theme/outputs are never
   # shadowed by a stale visual-editor setting.
@@ -48,7 +43,6 @@ let
       include "/etc/niri/config.kdl"
       include "nirimod.kdl"
     ''
-    + concatMapStrings (f: "include \"${f}.kdl\"\n") shellIncludes
     + optionalString (cfg.desktopShell == "dms") (
       concatMapStrings (f: "include \"dms/${f}.kdl\"\n") dmsIncludes
     )
@@ -147,9 +141,7 @@ in
             if [ ! -e "$NIRI_CONFIG_DIR/nirimod.kdl" ] && [ -f "$NIRI_CONFIG_DIR/custom.kdl" ]; then
               mv "$NIRI_CONFIG_DIR/custom.kdl" "$NIRI_CONFIG_DIR/nirimod.kdl"
             fi
-            for f in nirimod ${concatStringsSep " " shellIncludes}; do
-              [ -f "$NIRI_CONFIG_DIR/$f.kdl" ] || touch "$NIRI_CONFIG_DIR/$f.kdl"
-            done
+            [ -f "$NIRI_CONFIG_DIR/nirimod.kdl" ] || touch "$NIRI_CONFIG_DIR/nirimod.kdl"
 
             ${optionalString (cfg.desktopShell == "dms") ''
               mkdir -p "$NIRI_CONFIG_DIR/dms"

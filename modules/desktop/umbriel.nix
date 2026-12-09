@@ -285,6 +285,19 @@ in
             };
           };
 
+          # noctalia's upstream unit is wanted by graphical-session.target. That
+          # target only pulls its wants in when it goes from inactive to
+          # active, so a compositor that comes up inside a session that is
+          # still running (a compositor switch without logging out) never
+          # starts noctalia. umbriel-session.target does go inactive ->
+          # active every time umbriel starts, so wanting noctalia from it
+          # covers that case. Ordering after umbriel.service keeps noctalia
+          # from starting before the Wayland socket exists.
+          noctalia = {
+            wantedBy = [ "umbriel-session.target" ];
+            after = [ "umbriel.service" ];
+          };
+
           pipewire = {
             before = [ "umbriel.service" ];
             wantedBy = [ "umbriel.service" ];
