@@ -373,6 +373,44 @@ in
       };
     };
 
+    # Route portal requests to xdg-desktop-portal-umbriel. common.nix writes
+    # /etc/xdg/xdg-desktop-portal/portals.conf with default=gnome;kde;gtk,
+    # and xdg-desktop-portal reads /etc/xdg before the share/ directory that
+    # holds the backend's own umbriel-portals.conf. So without this file the
+    # backend never started: ScreenCast, Screenshot, GlobalShortcuts and
+    # InputCapture all went to xdg-desktop-portal-gnome, which cannot work
+    # without Mutter (ScreenCast reported version 0, i.e. screen sharing
+    # was unavailable). An <XDG_CURRENT_DESKTOP>-portals.conf in the same
+    # directory takes precedence over portals.conf.
+    #
+    # A desktop-specific file replaces portals.conf rather than merging with
+    # it, so the per-interface choices from common.nix's `common` are
+    # repeated here (reading them through config.xdg.portal.config would
+    # recurse): keep them in step. Only the fallback list and the four
+    # interfaces umbriel's backend implements differ.
+    xdg = {
+      portal = {
+        config = {
+          umbriel = {
+            default = [
+              "umbriel"
+              "gtk"
+            ];
+            "org.freedesktop.impl.portal.Access" = "gtk";
+            "org.freedesktop.impl.portal.FileChooser" = "gtk";
+            "org.freedesktop.impl.portal.Notification" = "gtk";
+            "org.freedesktop.impl.portal.OpenURI" = "gtk";
+            "org.freedesktop.impl.portal.Secret" = "gnome-keyring";
+            "org.freedesktop.impl.portal.Settings" = "gnome";
+            "org.freedesktop.impl.portal.GlobalShortcuts" = "umbriel";
+            "org.freedesktop.impl.portal.InputCapture" = "umbriel";
+            "org.freedesktop.impl.portal.ScreenCast" = "umbriel";
+            "org.freedesktop.impl.portal.Screenshot" = "umbriel";
+          };
+        };
+      };
+    };
+
     services = {
       displayManager = {
         defaultSession = "umbriel";
