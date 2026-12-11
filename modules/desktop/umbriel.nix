@@ -40,8 +40,26 @@ let
     # Approximates niri's `focus-ring { width 4; } border { off; }`: umbriel
     # always draws a border at border_width, so making the unfocused color
     # fully transparent leaves a ring visible only on the focused window.
+    # Umbriel's title bar is where the close button comes from for windows
+    # that do not draw their own. mode "on" follows each app's request:
+    # windows asking for server-side decorations (most of them, given
+    # prefer_no_csd) get a bar with minimize, maximize and close, while an
+    # app that draws its own headerbar keeps it and gets no second bar.
+    # "forced" would also bar the client-decorated ones. For one app that
+    # draws its own decorations without a close button, add a window rule:
+    #   [[window_rule]]
+    #   match.app_id = "^example$"
+    #   title_bar = "forced"
     appearance = {
       border_width = 4;
+      title_bar = {
+        mode = "on";
+        buttons = [
+          "minimize"
+          "maximize"
+          "close"
+        ];
+      };
     };
 
     colors = {
@@ -73,11 +91,23 @@ let
     # overview, with no delay. Umbriel's corners default to 500 ms; 0 matches
     # niri. Corners stay inactive over fullscreen windows and while the
     # launcher (an exclusive-keyboard layer) is open.
+    #
+    # Top-right opens the window spread, the expose-style grid of every
+    # window. It keeps umbriel's 500 ms default delay: a title bar's close
+    # button sits near this corner, and an instant trigger would open the
+    # spread whenever the pointer passed through on the way to close a
+    # window. Until the spread ships (umbriel v1.0.0, or the 2026-12-04
+    # snapshot), the corner opens the workspace overview instead.
     hot_corners = {
       top_left = {
         enabled = true;
         delay_ms = 0;
         action = "overview-toggle";
+      };
+      top_right = {
+        enabled = true;
+        delay_ms = 500;
+        action = if umbrielIsV1 then "overview-toggle spread" else "overview-toggle";
       };
     };
 
@@ -169,7 +199,10 @@ let
 
       # Alt+Tab switcher, as Noctalia documents it for umbriel. `hold`
       # commits the selection when Alt is released (Noctalia detects the
-      # release itself); a quick tap returns to the previous window.
+      # release itself); a quick tap returns to the previous window. The
+      # switcher lists windows most-recently-used first, which
+      # ensureNoctaliaMru (further down in this file) seeds into Noctalia's
+      # settings.
       "Alt+Tab" = "spawn noctalia msg window-switcher hold";
       "Alt+Shift+Tab" = "spawn noctalia msg window-switcher hold reverse";
       # Closest equivalent to niri's always-expel; umbriel merges consume
@@ -354,6 +387,54 @@ let
     cp -p "$conf" "$conf.bak"
     mv "$tmp" "$conf"
   '';
+
+  # Noctalia keeps its settings in its state directory, which nothing else in
+  # this module manages. Its Alt+Tab switcher orders windows by workspace and
+  # screen layout unless shell.window_switcher.mru is true; with it on, the
+  # first Alt+Tab goes to the window used last, as on most desktops. The key
+  # is seeded only when it is absent, so turning MRU off in Noctalia's own
+  # settings survives later rebuilds.
+  ensureNoctaliaMru = pkgs.writeShellScript "noctalia-ensure-mru" ''
+    set -eu
+    conf="$1"
+
+    if [ ! -f "$conf" ]; then
+      printf '%s\n' '[shell.window_switcher]' 'mru = true' > "$conf"
+      exit 0
+    fi
+
+    if ${pkgs.gawk}/bin/awk '
+      /^[ \t]*\[/ { insec = ($0 ~ /^[ \t]*\[[ \t]*shell\.window_switcher[ \t]*\]/); next }
+      insec && /^[ \t]*mru[ \t]*=/ { found = 1 }
+      END { exit (found ? 0 : 1) }
+    ' "$conf"; then
+      exit 0
+    fi
+
+    # The key is missing: add it under the table, or create the table when the
+    # file does not have one yet.
+    tmp="$(mktemp "$conf.XXXXXX")"
+    ${pkgs.gawk}/bin/awk '
+      /^[ \t]*\[/ {
+        print
+        if ($0 ~ /^[ \t]*\[[ \t]*shell\.window_switcher[ \t]*\]/) {
+          print "mru = true"
+          seen = 1
+        }
+        next
+      }
+      { print }
+      END {
+        if (!seen) {
+          print ""
+          print "[shell.window_switcher]"
+          print "mru = true"
+        }
+      }
+    ' "$conf" > "$tmp"
+    chmod --reference="$conf" "$tmp"
+    mv "$tmp" "$conf"
+  '';
 in
 {
   config = mkIf usesUmbriel {
@@ -437,6 +518,14 @@ in
           # includer/included roles run this way round); this only creates
           # it, or adds the generated file to its [include] list.
           ${ensureUmbrielInclude} "$UMBRIEL_CONFIG_DIR/config.toml"
+
+          # Noctalia's settings live in its state directory. Create it when
+          # Noctalia has not run yet, and hand the directories and the file to
+          # the user, since this script runs as root.
+          noctalia_state="$USER_HOME/.local/state/noctalia"
+          mkdir -p "$noctalia_state"
+          ${ensureNoctaliaMru} "$noctalia_state/settings.toml"
+          chown ${cfg.username}:users "$USER_HOME/.local" "$USER_HOME/.local/state" "$noctalia_state" "$noctalia_state/settings.toml"
 
           chown -R ${cfg.username}:users "$USER_HOME/.config"
           fi
