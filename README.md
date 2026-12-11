@@ -25,7 +25,7 @@ Set `microDesktop.desktopShell`. All three share the same base system, apps and 
 
 | desktopShell | Compositor | Shell | Greeter |
 | --- | --- | --- | --- |
-| noctalia (default) | niri | Noctalia | Noctalia greeter |
+| noctalia (default) | umbriel | Noctalia | Noctalia greeter |
 | dms | niri | Dux Shell | Dux greeter |
 | gnome | Mutter | GNOME Shell | GDM |
 

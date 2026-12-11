@@ -8,26 +8,17 @@ with lib;
 let
   cfg = config.microDesktop;
 
-  # Both non-GNOME shells run on niri; only the bar/panel/greeter differ.
-  usesNiri = cfg.desktopShell != "gnome";
+  # niri is dms's compositor only; noctalia runs on umbriel (see umbriel.nix).
+  usesNiri = cfg.desktopShell == "dms";
 
-  shellUnit = if cfg.desktopShell == "noctalia" then "noctalia.service" else "dms.service";
-
-  shellBinds =
-    if cfg.desktopShell == "noctalia" then
-      ../../configs/niri/binds-noctalia.kdl
-    else
-      ../../configs/niri/binds-dms.kdl;
-
-  # /etc/niri/config.kdl is assembled here rather than shipped as one file per
-  # shell: the two shells differ only in ~13 IPC binds, and a whole duplicated
-  # config drifts. Concatenated rather than relying on niri's `include` merging
-  # two `binds` blocks, so there is exactly one authoritative system config.
+  # /etc/niri/config.kdl is assembled here rather than shipped as a single
+  # static file, so a system config change doesn't require touching the
+  # binds file directly.
   niriGlobalConfig = pkgs.writeText "niri-global.kdl" (
     builtins.readFile ../../configs/niri/base.kdl
     + "binds {\n"
     + builtins.readFile ../../configs/niri/binds-common.kdl
-    + builtins.readFile shellBinds
+    + builtins.readFile ../../configs/niri/binds-dms.kdl
     + "}\n"
   );
 
@@ -44,11 +35,6 @@ let
     "wpblur"
   ];
 
-  # Noctalia writes its generated theme (focus-ring/border colours) here and
-  # expects the user config to include it. Like the DMS files above, niri
-  # refuses to load a config whose `include` target is missing.
-  shellIncludes = optional (cfg.desktopShell == "noctalia") "noctalia";
-
   # Include order is precedence order: later files win. NiriMod's file comes
   # before the shell-generated ones so a shell's theme/outputs are never
   # shadowed by a stale visual-editor setting.
@@ -57,7 +43,6 @@ let
       include "/etc/niri/config.kdl"
       include "nirimod.kdl"
     ''
-    + concatMapStrings (f: "include \"${f}.kdl\"\n") shellIncludes
     + optionalString (cfg.desktopShell == "dms") (
       concatMapStrings (f: "include \"dms/${f}.kdl\"\n") dmsIncludes
     )
@@ -123,29 +108,11 @@ in
       };
     };
 
-    security = {
-      pam = {
-        services = {
-          greetd = {
-            enableGnomeKeyring = mkDefault true;
-          };
-        };
-      };
-    };
-
     services = {
       displayManager = {
         defaultSession = "niri";
         # niri's own module already adds programs.niri.package to
         # sessionPackages, and systemd.packages registers niri.service.
-      };
-      greetd = {
-        enable = mkDefault true;
-        settings = {
-          default_session = {
-            user = mkDefault "greeter";
-          };
-        };
       };
       iio-niri = {
         enable = mkDefault true;
@@ -174,9 +141,7 @@ in
             if [ ! -e "$NIRI_CONFIG_DIR/nirimod.kdl" ] && [ -f "$NIRI_CONFIG_DIR/custom.kdl" ]; then
               mv "$NIRI_CONFIG_DIR/custom.kdl" "$NIRI_CONFIG_DIR/nirimod.kdl"
             fi
-            for f in nirimod ${concatStringsSep " " shellIncludes}; do
-              [ -f "$NIRI_CONFIG_DIR/$f.kdl" ] || touch "$NIRI_CONFIG_DIR/$f.kdl"
-            done
+            [ -f "$NIRI_CONFIG_DIR/nirimod.kdl" ] || touch "$NIRI_CONFIG_DIR/nirimod.kdl"
 
             ${optionalString (cfg.desktopShell == "dms") ''
               mkdir -p "$NIRI_CONFIG_DIR/dms"
@@ -210,20 +175,6 @@ in
     };
 
     systemd = {
-      services = {
-        greetd = {
-          serviceConfig = {
-            StandardError = "journal";
-            StandardInput = "tty";
-            StandardOutput = "tty";
-            TTYReset = true;
-            TTYVHangup = true;
-            TTYVTDisallocate = true;
-            Type = "idle";
-          };
-        };
-      };
-
       user = {
         services = {
           # Make the compositor the last thing on the machine to be
