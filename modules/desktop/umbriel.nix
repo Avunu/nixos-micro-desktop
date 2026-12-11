@@ -501,33 +501,33 @@ in
     };
 
     system = {
-      activationScripts = {
+      # Runs as the user, from the user's systemd manager (nixos-activation
+      # .service), on every switch and at login. The files it writes are owned
+      # by the user from the start, so nothing here needs a chown.
+      userActivationScripts = {
         # Install the umbriel config to ~/.config/umbriel/.
         umbrielUserConfig = ''
-          USER_HOME="/home/${cfg.username}"
-          UMBRIEL_CONFIG_DIR="$USER_HOME/.config/umbriel"
+          # Every logged-in user runs this script, so only the configured user
+          # gets the files.
+          if [ "$(id -un)" = "${cfg.username}" ]; then
+            UMBRIEL_CONFIG_DIR="$HOME/.config/umbriel"
+            mkdir -p "$UMBRIEL_CONFIG_DIR"
 
-          if [ -d "$USER_HOME" ]; then
-          mkdir -p "$UMBRIEL_CONFIG_DIR"
+            # Always update the Nix-managed settings from the store. -f replaces
+            # the read-only copy the previous generation left behind.
+            cp -f ${umbrielGeneratedToml} "$UMBRIEL_CONFIG_DIR/umbriel-generated.toml"
 
-          # Always update the Nix-managed settings from the store.
-          cp ${umbrielGeneratedToml} "$UMBRIEL_CONFIG_DIR/umbriel-generated.toml"
+            # config.toml is the user's personal-override file and is never
+            # replaced (see the comment on umbrielSettings above for why the
+            # includer/included roles run this way round); this only creates
+            # it, or adds the generated file to its [include] list.
+            ${ensureUmbrielInclude} "$UMBRIEL_CONFIG_DIR/config.toml"
 
-          # config.toml is the user's personal-override file and is never
-          # replaced (see the comment on umbrielSettings above for why the
-          # includer/included roles run this way round); this only creates
-          # it, or adds the generated file to its [include] list.
-          ${ensureUmbrielInclude} "$UMBRIEL_CONFIG_DIR/config.toml"
-
-          # Noctalia's settings live in its state directory. Create it when
-          # Noctalia has not run yet, and hand the directories and the file to
-          # the user, since this script runs as root.
-          noctalia_state="$USER_HOME/.local/state/noctalia"
-          mkdir -p "$noctalia_state"
-          ${ensureNoctaliaMru} "$noctalia_state/settings.toml"
-          chown ${cfg.username}:users "$USER_HOME/.local" "$USER_HOME/.local/state" "$noctalia_state" "$noctalia_state/settings.toml"
-
-          chown -R ${cfg.username}:users "$USER_HOME/.config"
+            # Noctalia's settings live in its state directory. Create it when
+            # Noctalia has not run yet.
+            noctalia_state="$HOME/.local/state/noctalia"
+            mkdir -p "$noctalia_state"
+            ${ensureNoctaliaMru} "$noctalia_state/settings.toml"
           fi
         '';
       };
@@ -546,6 +546,11 @@ in
           # and lose its ExecStart.
           umbriel = {
             overrideStrategy = "asDropin";
+            # The config files are written by nixos-activation, a user service
+            # that runs at login too. Start after it, so a first login does not
+            # read a config that is not there yet and fall back to umbriel's
+            # built-in keymap.
+            after = [ "nixos-activation.service" ];
             serviceConfig = {
               CPUWeight = 200;
               IOWeight = 200;
@@ -565,7 +570,12 @@ in
           # from starting before the Wayland socket exists.
           noctalia = {
             wantedBy = [ "umbriel-session.target" ];
-            after = [ "umbriel.service" ];
+            # Also after nixos-activation, so the MRU setting is seeded before
+            # Noctalia reads its settings.
+            after = [
+              "umbriel.service"
+              "nixos-activation.service"
+            ];
           };
 
           pipewire = {
