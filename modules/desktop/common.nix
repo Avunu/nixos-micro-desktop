@@ -557,6 +557,7 @@ in
           playerctl
           satty
           slurp
+          wdisplays
           wlr-randr
         ];
       };
