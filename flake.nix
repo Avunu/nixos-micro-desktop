@@ -39,6 +39,14 @@
     nixpkgs = {
       url = "github:NixOS/nixpkgs/nixos-unstable";
     };
+    # The dated nightly Olo's workspace pins (pkgs/olo). Nothing else here
+    # uses it, so it adds no toolchain to a machine that doesn't pick olo.
+    rust-overlay = {
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+      };
+      url = "github:oxalica/rust-overlay";
+    };
   };
 
   outputs =
@@ -46,6 +54,21 @@
     let
       lib = nixpkgs.lib;
       system = "x86_64-linux";
+
+      # pkgs.olo, for microDesktop.desktopShell = "olo" (pkgs/olo). The overlay
+      # also brings rust-bin, the toolchain Olo builds with.
+      overlays.default = final: prev: {
+        olo = final.callPackage ./pkgs/olo {
+          bindgenHook = final.rustPlatform.bindgenHook;
+        };
+      };
+      pkgsWithOlo = import nixpkgs {
+        inherit system;
+        overlays = [
+          inputs.rust-overlay.overlays.default
+          overlays.default
+        ];
+      };
 
       # Public-facing installer: derives its menu from microDesktop.* and ships
       # unattended / guided ISOs plus a nixos-anywhere deploy. The whole
@@ -92,7 +115,25 @@
         };
       };
 
-      nixosConfigurations = ih.nixosConfigurations;
+      # desktopOlo exists for CI: it evaluates the one option set the
+      # installer does not ship, so a change that breaks it is caught before
+      # merge. Nobody installs it by name; the wizard offers olo as a value of
+      # microDesktop.desktopShell.
+      nixosConfigurations = ih.nixosConfigurations // {
+        desktopOlo = lib.nixosSystem {
+          inherit system;
+          modules = [
+            self.nixosModules.microDesktop
+            {
+              microDesktop = {
+                desktopShell = "olo";
+                hostName = "olo-check";
+                username = "user";
+              };
+            }
+          ];
+        };
+      };
 
       # The desktop itself lives in ./modules — see modules/default.nix for the
       # import list and modules/options.nix for the microDesktop.* surface.
@@ -103,10 +144,18 @@
             inputs.disko.nixosModules.disko
             inputs.nix-packagekit.nixosModules.default
             ./modules
+            {
+              nixpkgs.overlays = [
+                inputs.rust-overlay.overlays.default
+                overlays.default
+              ];
+            }
           ];
         };
       };
 
-      packages = ih.packages;
+      packages = lib.recursiveUpdate ih.packages {
+        ${system}.olo = pkgsWithOlo.olo;
+      };
     };
 }

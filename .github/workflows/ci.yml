@@ -9,7 +9,8 @@
 # system derivations themselves, which are on no cache anywhere. This job
 # builds them once so a machine downloads them instead. (The Qt, GTK and
 # configtool addons are not among them: input-method.nix leaves them as the
-# cache.nixos.org builds.)
+# cache.nixos.org builds.) Olo (pkgs/olo), the one desktop compiled from
+# source, is built here as well, for the same reason; see its step below.
 #
 # A cache hit needs the machine's nixpkgs to be the very revision built here.
 # A store path is a function of its inputs, so a machine that has moved to a
@@ -111,7 +112,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          build_re='^(flake\.nix|flake\.lock|modules/|configs/|scripts/|installer/|\.github/workflows/ci\.yml$)'
+          build_re='^(flake\.nix|flake\.lock|modules/|configs/|scripts/|installer/|pkgs/|\.github/workflows/ci\.yml$)'
           format_re='(\.nix|^flake\.lock)$'
 
           # Anything this cannot diff is treated as "everything changed": a
@@ -174,7 +175,7 @@ jobs:
       - name: nixfmt --check
         run: |
           nix run --inputs-from . nixpkgs#nixfmt -- --check \
-            flake.nix local/flake.nix modules/*.nix modules/*/*.nix
+            flake.nix local/flake.nix modules/*.nix modules/*/*.nix pkgs/*/*.nix
 
   build:
     name: build + publish binary cache
@@ -186,7 +187,12 @@ jobs:
       NIX_CONFIG: |
         accept-flake-config = true
         narinfo-cache-negative-ttl = 0
-    timeout-minutes: 120
+    # The job now also compiles Olo (pkgs/olo, 1,532 packages in its lock). On
+    # the 48 cores of the machine it was developed on, that took 2 min 42 s. The
+    # `cores = 2` below gives cargo two jobs, so expect far longer here; this is
+    # not a measurement on the runner. 360 minutes is the most a hosted job can
+    # run, so the timeout is set to it rather than to a guess.
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -244,16 +250,17 @@ jobs:
           name: nixos-micro-desktop
           skipPush: true
 
-      # Evaluation alone, both systems, before the build: the cheap gate for
-      # an overlay argument or NixOS option that a nixpkgs bump renamed
-      # underneath this repository. installTemplate is what the guided
+      # Evaluation alone, every configuration, before the build: the cheap
+      # gate for an overlay argument or NixOS option that a nixpkgs bump
+      # renamed underneath this repository. installTemplate is what the guided
       # installer bakes. Today it evaluates to the same system as `install`,
       # so the second pass costs nothing; it stays here so that the day the
-      # two diverge, the one the installer ships is still gated.
-      - name: Evaluate both systems
+      # two diverge, the one the installer ships is still gated. desktopOlo
+      # is the Olo desktop's configuration, built below as a package.
+      - name: Evaluate every configuration
         run: |
           set -euo pipefail
-          for c in install installTemplate; do
+          for c in install installTemplate desktopOlo; do
             printf '%-16s ' "$c"
             nix eval --raw ".#nixosConfigurations.$c.config.system.build.toplevel.drvPath"
             echo
@@ -263,6 +270,19 @@ jobs:
         run: |
           df -h / | tail -1
           nix build -L -o result .#nixosConfigurations.install.config.system.build.toplevel
+          df -h / | tail -1
+
+      # Olo is the one desktop here that is compiled rather than fetched: the
+      # 1,532 packages in its Cargo.lock, pinned in pkgs/olo. It is not in the
+      # installed system above (microDesktop.desktopShell defaults to noctalia),
+      # so it is built on its own, and its closure is published with the
+      # system's. Without this step a machine that picks Olo compiles it
+      # itself, which takes hours on the low-power machines this project
+      # targets.
+      - name: Build the olo desktop
+        run: |
+          df -h / | tail -1
+          nix build -L -o result-olo .#packages.x86_64-linux.olo
           df -h / | tail -1
 
       # What only we can serve. A path that arrived from any cache carries
@@ -280,7 +300,7 @@ jobs:
       - name: Determine what cache.nixos.org cannot serve
         run: |
           set -euo pipefail
-          nix path-info --json --recursive ./result \
+          nix path-info --json --recursive ./result ./result-olo \
             | jq 'if type == "array" then .
                   elif has("info") then .storeDir as $d | .info | to_entries
                     | map({path: ($d + "/" + .key)} + .value)
@@ -356,6 +376,8 @@ jobs:
             echo
             printf 'Runtime closure of the whole system: '
             nix path-info -Sh ./result | awk '{print $2, $3}'
+            printf 'Runtime closure of Olo: '
+            nix path-info -Sh ./result-olo | awk '{print $2, $3}'
             echo
             echo "Cachix's open-source tier is 5 GB and collects least-recently-used first."
           } >> "$GITHUB_STEP_SUMMARY"
