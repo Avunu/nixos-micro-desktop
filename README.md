@@ -21,15 +21,26 @@ A modular NixOS configuration for modern, lean, self-maintaining Wayland desktop
 
 ## Desktop shells
 
-Set `microDesktop.desktopShell`. All three share the same base system, apps and services. Only the shell, compositor and greeter change.
+Set `microDesktop.desktopShell`. All four share the same base system, apps and services. Only the shell, compositor and login screen change.
 
-| desktopShell | Compositor | Shell | Greeter |
+| desktopShell | Compositor | Shell | Login screen |
 | --- | --- | --- | --- |
-| noctalia (default) | umbriel | Noctalia | Noctalia greeter |
-| dms | niri | Dux Shell | Dux greeter |
+| noctalia (default) | umbriel | Noctalia | Noctalia greeter (greetd) |
+| dms | niri | Dux Shell | Dux greeter (greetd) |
 | gnome | Mutter | GNOME Shell | GDM |
+| olo | Olo's own | Olo | olo-login (its own, not greetd) |
 
 `gnome` does not use `services.desktopManager.gnome.enable`. That would add the full GNOME app suite and force ibus, which conflicts with the fcitx5 pickers. The session is assembled from `gnome-session`, `gnome-shell` and GDM instead.
+
+### Olo
+
+`olo` runs [Olo](https://github.com/benmyles/olo), a BeOS-style Wayland desktop with its own compositor, panel, applications and login screen. It replaces the shell and the login screen, and keeps this module's base system.
+
+-   **Built from a pinned commit.** [pkgs/olo/default.nix](pkgs/olo/default.nix) builds Olo's workspace at one revision with a dated nightly, which the project pins. Its output changes when that file does, or when nixpkgs moves.
+-   **Needs a GPU with a working driver.** The session draws on the GPU through GBM and GL, and Olo's apps through Vulkan. Olo does not fall back to software drawing by itself (`OLO_VULKAN_SOFTWARE=1` is a switch for debugging). Check `vulkaninfo` on the machine before you choose it.
+-   **Its login screen is `olo-login`**, in the place GDM and greetd take. Its password also unlocks Olo's keyring.
+-   **Upgrades come from Nix.** Olo's own release check is switched off, since a NixOS upgrade is a rebuild of the flake.
+-   **Not included:** the Agent Armada and Rex fleet, the kernel modules (`olo-bbr3`, `olo-ec-storm`, `olo-gpu-memory`, `olo-gpu-pages`, `olo-nvidia`), the Fedora installer, and the wallpaper pack. The package's own comments give the reason for each.
 
 ### niri and NiriMod
 
@@ -95,7 +106,7 @@ Everything is under `microDesktop.*`. See [modules/options.nix](modules/options.
 
 | Option | Default |  |
 | --- | --- | --- |
-| desktopShell | noctalia | noctalia, dms or gnome |
+| desktopShell | noctalia | noctalia, dms, gnome or olo |
 | hostName, username, initialPassword | nixos, user, password | Change the password after first login |
 | timeZone, locale, stateVersion | America/New_York, en_US.UTF-8, 25.11 |  |
 | diskDevice, bootMode, rootFilesystem, compressionLevel, swapSizeGiB |  | See Storage |
@@ -112,7 +123,7 @@ Anything else is plain NixOS. The module sets its defaults with `mkDefault`, so 
 
 Installed machines run `system-upgrade` daily. It updates `/etc/nixos/flake.lock`, rebuilds only if the lock changed, and skips when memory is tight. It runs at low CPU/IO priority, and `nix-daemon` has memory, CPU and IO guards of its own.
 
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds the `install` system from this repo's lock and pushes only what cache.nixos.org can't serve to [nixos-micro-desktop.cachix.org](https://nixos-micro-desktop.cachix.org). That covers the patched fcitx5, the trimmed firmware and the system derivations. Dependabot bumps the lock daily, and [dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml) merges each bump once `ci` is green.
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds the `install` system from this repo's lock and pushes only what cache.nixos.org can't serve to [nixos-micro-desktop.cachix.org](https://nixos-micro-desktop.cachix.org). That covers the patched fcitx5, the trimmed firmware and the system derivations. It also builds the `olo` package, so a machine that picks `desktopShell = "olo"` downloads Olo instead of compiling it. Dependabot bumps the lock daily, and [dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml) merges each bump once `ci` is green.
 
 A machine only gets cache hits when its nixpkgs revision is one CI has built. Otherwise it builds those few paths locally.
 
@@ -129,7 +140,8 @@ flake.nix            inputs, installer wiring, nixosModules.microDesktop
 local/               sample consumer flake and nixos-anywhere script
 modules/options.nix  the microDesktop.* option surface
 modules/system/      boot, hardware, memory, network, nix, storage, users
-modules/desktop/     common, input-method, niri, noctalia, dms, gnome
+modules/desktop/     common, input-method, niri, noctalia, dms, gnome, olo
+pkgs/olo/           Olo, built from a pinned commit (desktopShell = "olo")
 configs/             niri KDL, GTK/Qt settings, fcitx5 theme and patch
 ```
 

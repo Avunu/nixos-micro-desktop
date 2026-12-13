@@ -10,6 +10,13 @@ let
 
   # Only meaningful for dms/noctalia (the mkIf below never applies to gnome).
   shellUnit = if cfg.desktopShell == "noctalia" then "noctalia.service" else "dms.service";
+
+  # Only dms and noctalia log in through greetd. GNOME uses GDM, and olo has
+  # its own login screen (olo-login, desktop/olo.nix).
+  usesGreetd = elem cfg.desktopShell [
+    "dms"
+    "noctalia"
+  ];
 in
 {
   config = mkMerge [
@@ -539,15 +546,12 @@ in
       };
     }
 
-    # Shared by dms and noctalia: greetd/PAM defaults and the shell-tool
-    # packages consumed by whichever shell is running (not by the
-    # compositor). GNOME uses GDM, not greetd, and has no use for these.
+    # The shell-tool packages consumed by whichever shell is running (not by
+    # the compositor). GNOME has no use for these; the rest are for dms,
+    # noctalia and olo.
     (mkIf (cfg.desktopShell != "gnome") {
       environment = {
         systemPackages = with pkgs; [
-          (writeShellScriptBin "restart-shell" ''
-            systemctl --user restart ${shellUnit}
-          '')
           brightnessctl
           cava
           cliphist
@@ -561,6 +565,16 @@ in
           wlr-randr
         ];
       };
+
+    })
+
+    # greetd and the restart helper, for the two shells that use them.
+    (mkIf usesGreetd {
+      environment.systemPackages = [
+        (pkgs.writeShellScriptBin "restart-shell" ''
+          systemctl --user restart ${shellUnit}
+        '')
+      ];
 
       security.pam.services.greetd.enableGnomeKeyring = mkDefault true;
 

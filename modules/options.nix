@@ -88,14 +88,20 @@ with lib;
           - `gnome`: GNOME Shell on Mutter, with GDM.
           - `dms`: Dux Shell on niri, with the Dux greeter.
           - `noctalia`: Noctalia on umbriel, with the Noctalia greeter.
+          - `olo`: Olo, a BeOS-style desktop with its own compositor, panel
+            and login screen (olo-login, in GDM's place). Built from source
+            at a pinned commit, pkgs/olo. Needs a GPU with a working driver:
+            the session draws on it through GBM and GL, and Olo's apps through
+            Vulkan. Olo has no software fallback on its own.
 
-          All three share the same GNOME core apps and services; only the
-          shell, compositor and greeter differ. `noctalia` is the default
+          All four share the same base system and services; only the shell,
+          compositor and login screen differ. `noctalia` is the default.
         '';
         type = types.enum [
           "gnome"
           "dms"
           "noctalia"
+          "olo"
         ];
       };
       diskDevice = mkOption {

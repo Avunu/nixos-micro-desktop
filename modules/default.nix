@@ -18,5 +18,6 @@
     ./desktop/dms.nix
     ./desktop/umbriel.nix
     ./desktop/noctalia.nix
+    ./desktop/olo.nix
   ];
 }
