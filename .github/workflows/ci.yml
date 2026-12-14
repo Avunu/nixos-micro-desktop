@@ -245,7 +245,7 @@ jobs:
       # instead, which is also the smaller set — build-time-only inputs (the
       # 1.8 GB upstream linux-firmware the trim is cut from, for one) are
       # paths no installed machine ever asks for.
-      - uses: cachix/cachix-action@v17
+      - uses: cachix/cachix-action@v18
         with:
           name: nixos-micro-desktop
           skipPush: true
