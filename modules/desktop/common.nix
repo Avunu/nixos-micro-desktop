@@ -61,6 +61,14 @@ in
           # - System path (canonical aggregation of all system packages)
           # Using mkDefault so other modules (nix-packagekit, display-managers) can extend.
           XDG_DATA_DIRS = mkDefault "$HOME/.local/share:$HOME/.nix-profile/share:${config.services.displayManager.sessionData.desktops}/share:/run/current-system/sw/share";
+          # Claude Code's scratch space. /tmp is tmpfs here (boot.tmp.useTmpfs),
+          # and Claude Code writes scratch files there, so long sessions run it out
+          # of RAM. A per-user directory under /var/tmp, on the btrfs root, is the
+          # same choice nix.nix makes for build scratch. The tmpfiles rule below
+          # creates it 0700 and clears anything older than 30 days.
+          # sessionVariables rather than variables: they reach PAM, so graphical
+          # sessions get them too.
+          CLAUDE_CODE_TMPDIR = mkDefault "/var/tmp/claude-${cfg.username}";
         };
         systemPackages =
           with pkgs;
@@ -385,6 +393,9 @@ in
       };
 
       systemd = {
+        tmpfiles.rules = [
+          "d /var/tmp/claude-${cfg.username} 0700 ${cfg.username} users 30d"
+        ];
         user = {
           services = {
             # Ensure wireplumber waits for UPower to avoid battery query warnings
