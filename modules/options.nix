@@ -407,7 +407,8 @@ with lib;
   config = {
     assertions = [
       {
-        assertion = !(config.microDesktop.desktopShell == "dms" && config.microDesktop.windowManager == "umbriel");
+        assertion =
+          !(config.microDesktop.desktopShell == "dms" && config.microDesktop.windowManager == "umbriel");
         message = ''
           microDesktop.desktopShell = "dms" always runs on niri, so
           microDesktop.windowManager = "umbriel" cannot be used with it.
