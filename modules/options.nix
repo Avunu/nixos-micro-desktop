@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ config, lib, ... }:
 with lib;
 {
   options = {
@@ -87,7 +87,8 @@ with lib;
 
           - `gnome`: GNOME Shell on Mutter, with GDM.
           - `dms`: Dux Shell on niri, with the Dux greeter.
-          - `noctalia`: Noctalia on umbriel, with the Noctalia greeter.
+          - `noctalia`: Noctalia with the Noctalia greeter. Runs on umbriel by
+            default, or on niri with `windowManager = "niri"`.
           - `olo`: Olo, a BeOS-style desktop with its own compositor, panel
             and login screen (olo-login, in GDM's place). Built from source
             at a pinned commit, pkgs/olo. Needs a GPU with a working driver:
@@ -103,6 +104,43 @@ with lib;
           "noctalia"
           "olo"
         ];
+      };
+      windowManager = mkOption {
+        default = null;
+        description = ''
+          The window manager a noctalia desktop runs on. Read only when
+          `desktopShell = "noctalia"`.
+
+          - `null` (default): umbriel, the compositor Noctalia is built for.
+          - `umbriel`: umbriel, with its own keymap (desktop/umbriel.nix).
+          - `niri`: niri, with the shared niri binds plus the Noctalia set
+            (configs/niri/binds-noctalia.kdl), provisioned in ~/.config/niri
+            the same way as the DMS shell.
+
+          The other shells pick their own compositor and ignore this option.
+          `dms` always runs on niri, so `windowManager = "umbriel"` with
+          `desktopShell = "dms"` fails the build.
+        '';
+        type = types.nullOr (
+          types.enum [
+            "niri"
+            "umbriel"
+          ]
+        );
+        visible = false;
+      };
+      # Derived from desktopShell and windowManager (see the config block at
+      # the end of this file). Modules read this rather than recomputing it.
+      compositor = mkOption {
+        description = "The compositor the chosen shell runs on.";
+        type = types.enum [
+          "mutter"
+          "niri"
+          "olo"
+          "umbriel"
+        ];
+        readOnly = true;
+        visible = false;
       };
       diskDevice = mkOption {
         default = "/dev/sda";
@@ -364,5 +402,33 @@ with lib;
         type = types.str;
       };
     };
+  };
+
+  config = {
+    assertions = [
+      {
+        assertion = !(config.microDesktop.desktopShell == "dms" && config.microDesktop.windowManager == "umbriel");
+        message = ''
+          microDesktop.desktopShell = "dms" always runs on niri, so
+          microDesktop.windowManager = "umbriel" cannot be used with it.
+          Leave windowManager unset, or set it to "niri".
+        '';
+      }
+    ];
+
+    microDesktop.compositor =
+      let
+        cfg = config.microDesktop;
+      in
+      if cfg.desktopShell == "gnome" then
+        "mutter"
+      else if cfg.desktopShell == "olo" then
+        "olo"
+      else if cfg.desktopShell == "dms" then
+        "niri"
+      else if cfg.windowManager != null then
+        cfg.windowManager
+      else
+        "umbriel";
   };
 }

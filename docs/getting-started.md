@@ -22,7 +22,7 @@ It follows `nixos-unstable`, only builds for `x86_64-linux`, and runs without a 
 
 ## What you get
 
-- Three interchangeable desktop shells on one shared base: niri with Noctalia, niri with DankMaterialShell (DMS), or GNOME.
+- Three interchangeable desktop shells on one shared base: Noctalia (on umbriel, or niri), niri with DankMaterialShell (DMS), or GNOME.
 - A disk layout declared with [disko](https://github.com/nix-community/disko): UEFI or legacy boot, an f2fs or btrfs root with zstd compression, and an optional swap partition that supports hibernation.
 - Automatic maintenance: a daily flake update and rebuild, weekly garbage collection and store deduplication, and an hourly upgrade of each user's package profile.
 - Software installation through GNOME Software, with no Nix knowledge needed.
@@ -36,14 +36,14 @@ Set `microDesktop.desktopShell` to one of three values. The apps, services and b
 
 | `desktopShell` | Compositor | Shell | Greeter |
 | --- | --- | --- | --- |
-| `noctalia` (default) | niri | Noctalia | Noctalia greeter |
+| `noctalia` (default) | umbriel, or niri with `windowManager = "niri"` | Noctalia | Noctalia greeter |
 | `dms` | niri | DankMaterialShell | DMS greeter |
 | `gnome` | Mutter | GNOME Shell | GDM |
 
 ### When to pick each one
 
 - **`gnome`** is the safest choice for someone who has never used a tiling desktop. The module does not enable the full GNOME suite. It assembles the session from `gnome-session`, `gnome-shell` and GDM, so you get a slim desktop without the bundled apps, and the tray-icon extension is switched on system-wide.
-- **`noctalia`** is the default and runs on niri, a scrolling tiling compositor. Pick it if you or your user want keyboard-driven window management with a polished shell. The module widens the shell's systemd restart limits, because it is also the session lock client and must never be allowed to give up restarting.
+- **`noctalia`** is the default and runs on umbriel, the compositor Noctalia is built for. Set `microDesktop.windowManager = "niri"` to run it on niri, a scrolling tiling compositor, instead. Pick it if you or your user want keyboard-driven window management with a polished shell. The module widens the shell's systemd restart limits, because it is also the session lock client and must never be allowed to give up restarting.
 - **`dms`** is the other niri option. The module caps the DMS service at 4 GiB (`MemoryHigh`) and 8 GiB (`MemoryMax`) because of a lock-screen memory leak the module's author observed and noted in the source. If you choose DMS, expect the shell to restart itself under that cap rather than take the machine down.
 
 > [!NOTE]
