@@ -8,7 +8,8 @@ with lib;
 let
   cfg = config.microDesktop;
 
-  usesUmbriel = cfg.desktopShell == "noctalia";
+  # Umbriel is the compositor for noctalia unless windowManager picks niri.
+  usesUmbriel = cfg.compositor == "umbriel";
 
   tomlFormat = pkgs.formats.toml { };
 

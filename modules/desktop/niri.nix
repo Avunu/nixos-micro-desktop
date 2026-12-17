@@ -8,8 +8,18 @@ with lib;
 let
   cfg = config.microDesktop;
 
-  # niri is dms's compositor only; noctalia runs on umbriel (see umbriel.nix).
-  usesNiri = cfg.desktopShell == "dms";
+  # dms always runs on niri, and noctalia runs on it when windowManager says
+  # so. options.nix works out which compositor the shell uses.
+  usesNiri = cfg.compositor == "niri";
+
+  # The shell's own binds, listed after the shared set. Each shell speaks to
+  # its own IPC: dms through `dms ipc`, noctalia through `noctalia msg`.
+  shellBinds = builtins.readFile (
+    if cfg.desktopShell == "dms" then
+      ../../configs/niri/binds-dms.kdl
+    else
+      ../../configs/niri/binds-noctalia.kdl
+  );
 
   # /etc/niri/config.kdl is assembled here rather than shipped as a single
   # static file, so a system config change doesn't require touching the
@@ -18,7 +28,7 @@ let
     builtins.readFile ../../configs/niri/base.kdl
     + "binds {\n"
     + builtins.readFile ../../configs/niri/binds-common.kdl
-    + builtins.readFile ../../configs/niri/binds-dms.kdl
+    + shellBinds
     + "}\n"
   );
 
@@ -78,10 +88,10 @@ in
           source = niriGlobalConfig;
         };
       };
+      # restart-shell comes from common.nix, which knows the shell unit for
+      # both greetd shells. This module used to define it too, against a
+      # shellUnit it never declared, so the system failed to evaluate.
       systemPackages = with pkgs; [
-        (writeShellScriptBin "restart-shell" ''
-          systemctl --user restart ${shellUnit}
-        '')
         brightnessctl
         cava
         cliphist
@@ -228,6 +238,18 @@ in
 
           pipewire = {
             before = [ "niri.service" ];
+            wantedBy = [ "niri.service" ];
+          };
+
+          # Noctalia on niri starts with the compositor. Its default wiring
+          # (wanted by graphical-session.target, see noctalia.nix) misses a
+          # compositor started inside a running session, and umbriel.nix's
+          # version waits on umbriel.service, which does not exist here.
+          noctalia = mkIf (cfg.desktopShell == "noctalia") {
+            after = [
+              "niri.service"
+              "nixos-activation.service"
+            ];
             wantedBy = [ "niri.service" ];
           };
         };

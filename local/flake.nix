@@ -44,7 +44,8 @@
                 # pressure. Size it at least as large as RAM to hibernate.
                 swapSizeGiB = 8;
                 # Options: "dms" (niri + Dux Shell), "noctalia"
-                # (niri + Noctalia), or "gnome" (GNOME Shell on Mutter).
+                # (Noctalia on umbriel, or on niri with windowManager = "niri"),
+                # or "gnome" (GNOME Shell on Mutter).
                 desktopShell = "dms";
                 timeZone = "America/New_York";
                 locale = "en_US.UTF-8";

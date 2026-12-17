@@ -4,7 +4,7 @@ A modular NixOS configuration for modern, lean, self-maintaining Wayland desktop
 
 ## What you get
 
--   **Three interchangeable shells** on one shared base: niri with Noctalia, niri with Dux Shell, or GNOME. [Details](#desktop-shells)
+-   **Three interchangeable shells** on one shared base: Noctalia (on umbriel, or niri), niri with Dux Shell, or GNOME. [Details](#desktop-shells)
 -   **Declarative disks** via [disko](https://github.com/nix-community/disko): UEFI or legacy boot, f2fs or btrfs root with zstd, a swap partition for hibernation with zswap in front of it. [Details](#storage)
 -   **Self-updating.** A daily `nix flake update` and rebuild runs only when the lock changed and is throttled so it doesn't disturb the session. Weekly GC and store optimisation run alongside it, and the nix profile upgrades hourly. A [CI-fed binary cache](#updates-and-binary-cache) keeps most of this to downloads.
 -   **Software through GNOME Software.** Its PackageKit backend installs to the user's nix profile, so nobody has to touch Nix to add an app.
@@ -25,10 +25,12 @@ Set `microDesktop.desktopShell`. All four share the same base system, apps and s
 
 | desktopShell | Compositor | Shell | Login screen |
 | --- | --- | --- | --- |
-| noctalia (default) | umbriel | Noctalia | Noctalia greeter (greetd) |
+| noctalia (default) | umbriel, or niri with `windowManager = "niri"` | Noctalia | Noctalia greeter (greetd) |
 | dms | niri | Dux Shell | Dux greeter (greetd) |
 | gnome | Mutter | GNOME Shell | GDM |
 | olo | Olo's own | Olo | olo-login (its own, not greetd) |
+
+`windowManager` picks the compositor for `noctalia`: `umbriel` (the default, unset) or `niri`. Each has its own keybinds. niri gets the shared `configs/niri/binds-common.kdl` plus `binds-noctalia.kdl`, and umbriel keeps its own keymap. The other shells ignore it, and `dms` always runs on niri, so `windowManager = "umbriel"` with `dms` fails the build.
 
 `gnome` does not use `services.desktopManager.gnome.enable`. That would add the full GNOME app suite and force ibus, which conflicts with the fcitx5 pickers. The session is assembled from `gnome-session`, `gnome-shell` and GDM instead.
 
@@ -107,6 +109,7 @@ Everything is under `microDesktop.*`. See [modules/options.nix](modules/options.
 | Option | Default |  |
 | --- | --- | --- |
 | desktopShell | noctalia | noctalia, dms, gnome or olo |
+| windowManager | unset (umbriel) | niri or umbriel, read when desktopShell is noctalia |
 | hostName, username, initialPassword | nixos, user, password | Change the password after first login |
 | timeZone, locale, stateVersion | America/New_York, en_US.UTF-8, 25.11 |  |
 | diskDevice, bootMode, rootFilesystem, compressionLevel, swapSizeGiB |  | See Storage |
