@@ -84,10 +84,16 @@ in
           # failing. Plain attributes merge with the upstream definition, which
           # is what was wanted all along.
           noctalia = {
+            # RestartSec: when the compositor crashes and restarts in place
+            # (see umbriel.nix), Noctalia loses its Wayland connection and
+            # fails until the new socket is up. At the default 100 ms the
+            # start limit below would be spent in a few seconds; at 1 s it
+            # covers half a minute of compositor downtime.
             serviceConfig = {
               CPUWeight = 200;
               IOWeight = 200;
               ManagedOOMPreference = "omit";
+              RestartSec = 1;
             };
             unitConfig = {
               StartLimitBurst = 30;
