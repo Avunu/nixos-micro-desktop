@@ -552,12 +552,36 @@ in
             # read a config that is not there yet and fall back to umbriel's
             # built-in keymap.
             after = [ "nixos-activation.service" ];
+            # Restart the compositor in place when it crashes, instead of
+            # ending the login session.
+            #
+            # start-umbriel, the greetd session command, runs `systemctl
+            # --user --wait start umbriel.service` and exits when that returns;
+            # greetd then ends the session and shows the greeter. With the
+            # default RestartMode=normal an auto-restart still passes through
+            # the failed state, which is enough to return --wait and to stop
+            # everything bound to the unit, so a plain Restart= changes
+            # nothing. RestartMode=direct goes straight back to activating:
+            # --wait keeps waiting, graphical-session.target stays up, and
+            # noctalia, the portals and fcitx5 keep running. Wayland clients
+            # still lose their connection and close.
+            #
+            # A clean quit exits 0 and is not restarted. A compositor that
+            # cannot stay up uses the start limit, the unit fails, and the
+            # session ends on the greeter as before.
             serviceConfig = {
               CPUWeight = 200;
               IOWeight = 200;
               ManagedOOMPreference = "omit";
               MemoryLow = "512M";
               OOMScoreAdjust = -900;
+              Restart = "on-failure";
+              RestartMode = "direct";
+              RestartSec = 1;
+            };
+            unitConfig = {
+              StartLimitBurst = 5;
+              StartLimitIntervalSec = 120;
             };
           };
 
