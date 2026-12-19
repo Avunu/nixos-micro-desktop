@@ -231,6 +231,6 @@ On UEFI installs, systemd-boot keeps the 10 most recent system generations (`con
 
 ## Related documents
 
-- [Building a Web Kiosk USB with web_kiosk](https://docs.avunu.net/web-kiosk/docs/getting-started/), for a single-purpose NixOS appliance that runs from a USB drive.
-- [Mounting Cloud Storage with nixos-rclone](https://docs.avunu.net/nixos-rclone/docs/mounts-and-sync/), for mounting or syncing cloud storage on a NixOS desktop.
+- [Building a Web Kiosk USB with nixos-web-kiosk](https://docs.avunu.net/nixos-web-kiosk/docs/getting-started/), for a single-purpose NixOS appliance that runs from a USB drive.
+- [Mounting Cloud Storage with rclone-nix](https://docs.avunu.net/rclone-nix/docs/mounts-and-sync/), for mounting or syncing cloud storage on a NixOS desktop.
 - [Why Nix for Business Systems](https://avunu.net/kb/nixos/why-nix-for-business-systems/), for the business case behind the same tooling.
