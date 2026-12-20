@@ -569,7 +569,24 @@ in
             # A clean quit exits 0 and is not restarted. A compositor that
             # cannot stay up uses the start limit, the unit fails, and the
             # session ends on the greeter as before.
+            #
+            # UnsetEnvironment is what lets the restarted compositor start.
+            # Once ready, umbriel publishes WAYLAND_DISPLAY, DISPLAY and
+            # UMBRIEL_SOCKET to the user manager, and a crash leaves them
+            # there; start-umbriel clears them only at login and logout.
+            # umbriel runs nested whenever WAYLAND_DISPLAY, WAYLAND_SOCKET or
+            # DISPLAY is set (src/main.cpp), so every restart tried the
+            # wayland backend against its own dead socket ("Could not connect
+            # to remote display"), used up the start limit, and the session
+            # ended anyway. This removes them from the compositor's own
+            # environment only; it publishes fresh values once it is ready.
             serviceConfig = {
+              UnsetEnvironment = [
+                "WAYLAND_DISPLAY"
+                "WAYLAND_SOCKET"
+                "DISPLAY"
+                "UMBRIEL_SOCKET"
+              ];
               CPUWeight = 200;
               IOWeight = 200;
               ManagedOOMPreference = "omit";
