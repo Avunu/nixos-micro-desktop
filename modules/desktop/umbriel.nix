@@ -596,9 +596,19 @@ in
               RestartMode = "direct";
               RestartSec = 1;
             };
+            # Upholds brings Noctalia back after an in-place restart. When its
+            # compositor goes away Noctalia shuts down cleanly and exits 0,
+            # which Restart=on-failure does not restart, so the restarted
+            # compositor came back to an empty session. Upholds starts it
+            # again whenever umbriel.service is active, however it stopped.
+            # It waits while the compositor is restarting and acts once
+            # umbriel reports ready, so no start attempts are wasted on a
+            # missing socket. A logout still stops Noctalia for good: the
+            # shutdown target stops it as part of graphical-session.target.
             unitConfig = {
               StartLimitBurst = 5;
               StartLimitIntervalSec = 120;
+              Upholds = [ "noctalia.service" ];
             };
           };
 
