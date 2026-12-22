@@ -7,20 +7,23 @@
 with lib;
 let
   cfg = config.microDesktop;
+  # Written by `system-upgrade --flake` for a private repository.
+  accessTokensFile = "/var/lib/system-upgrade/access-tokens.conf";
   systemUpgradeScript = pkgs.writeShellApplication {
     name = "system-upgrade";
     runtimeInputs = with pkgs; [
       coreutils
+      findutils
       gitMinimal
+      gnugrep
+      jq
       nix
       nixos-rebuild
     ];
     text = ''
-      if [ "$(id -u)" -ne 0 ]; then
-        exec /run/wrappers/bin/pkexec "$0" "$@"
-      fi
-
+      TOKEN_FILE=${lib.escapeShellArg accessTokensFile}
     ''
+    + builtins.readFile ./system-upgrade.sh
     + (
       if cfg.upgradeFlake == null then
         ''
@@ -168,6 +171,11 @@ in
     };
 
     nix = {
+      # A token saved by `system-upgrade --flake`. `!` ignores a missing file.
+      # First, so that an access-tokens line from the configuration wins.
+      extraOptions = mkBefore ''
+        !include ${accessTokensFile}
+      '';
       gc = {
         automatic = mkDefault true;
         dates = mkDefault "weekly";

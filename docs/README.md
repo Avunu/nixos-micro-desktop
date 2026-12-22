@@ -123,6 +123,8 @@ Anything else is plain NixOS. The module sets its defaults with `mkDefault`, so 
 
 Installed machines run `system-upgrade` daily. It updates `/etc/nixos/flake.lock`, rebuilds only if the lock changed, and skips when memory is tight. It runs at low CPU/IO priority, and `nix-daemon` has memory, CPU and IO guards of its own.
 
+To move a machine from `/etc/nixos` to a configuration kept in a GitHub repository, run `system-upgrade --flake github:OWNER/REPO`. It switches to that flake, and asks for a read-only token if the repository is private. The repository's configuration must set `microDesktop.upgradeFlake`, or the daily upgrade goes back to `/etc/nixos`. `system-upgrade --help` lists the options.
+
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds the `install` system from this repo's lock and pushes only what cache.nixos.org can't serve to [nixos-micro-desktop.cachix.org](https://nixos-micro-desktop.cachix.org). That covers the patched fcitx5, the trimmed firmware and the system derivations. Dependabot bumps the lock daily, and [dependabot-auto-merge.yml](.github/workflows/dependabot-auto-merge.yml) merges each bump once `ci` is green.
 
 A machine only gets cache hits when its nixpkgs revision is one CI has built. Otherwise it builds those few paths locally.

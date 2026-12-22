@@ -208,6 +208,18 @@ To run an upgrade yourself, start the unit or call the command it installs:
 sudo systemctl start system-upgrade
 ```
 
+### Following a GitHub repository
+
+To move a machine from `/etc/nixos` to a configuration kept in a GitHub repository, run:
+
+```bash
+system-upgrade --flake github:OWNER/REPO
+```
+
+It builds and switches to the repository's `default` configuration, or the one named after the host; add `#name` to choose another. If the repository is private, it asks for a fine-grained token with read-only **Contents** access. If the repository's configuration does not bring its own token, the one you typed is saved, readable by root only, in `/var/lib/system-upgrade/access-tokens.conf`.
+
+The repository's configuration must describe this machine's disks, and must set `microDesktop.upgradeFlake` for the daily upgrade to follow it. Without that setting, the command warns you and asks before it switches. `system-upgrade --help` lists the options.
+
 `profile-upgrade` is a second command on the path. It runs `nix profile upgrade --all --impure` for the current user.
 
 ### The binary cache
