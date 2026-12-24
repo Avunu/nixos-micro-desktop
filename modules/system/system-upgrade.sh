@@ -1,6 +1,7 @@
-# Argument handling for `system-upgrade`, and the switch to a GitHub flake.
-# Prepended to the upgrade body in nix.nix: with no arguments, control falls
-# through to it. TOKEN_FILE is set there too.
+# `system-upgrade --flake`: move this machine to a GitHub flake. The prelude of
+# nixos-common's system-upgrade (nixosCommon.upgrade), which does everything else:
+# without --flake, control falls through to it. TOKEN_FILE is set in nix.nix, and
+# REBUILD and ELEVATE by nixos-common.
 
 usage() {
   cat <<EOF
@@ -16,6 +17,7 @@ Options:
                  Without #CONFIG, uses nixosConfigurations.default if the
                  repository has it, else the one named after this host.
                  Asks for an access token if the repository is private.
+  --force        Rebuild even if that source is already active.
   -h, --help     Show this help and exit.
 EOF
 }
@@ -104,8 +106,9 @@ switch_to_flake() {
     echo "Note: after this switch, the daily upgrade follows $target" >&2
   fi
 
-  source=$(jq -r '.path // empty' <<<"$meta")
-  if [ -n "$source" ]; then
+  # Not the metadata's path: recent Nix names one without putting the source there.
+  source=$(with_token nix flake prefetch --json "$url" | jq -r '.storePath // empty') || true
+  if [ -d "$source" ]; then
     has_key=$(find "$source" -path '*/secrets/key.age' -print -quit)
   fi
   if [ -n "$has_key" ] && [ ! -e /etc/agenix/key ]; then
@@ -119,7 +122,7 @@ switch_to_flake() {
     confirm "Switch anyway?" || die "aborted, nothing changed"
   fi
 
-  with_token nixos-rebuild switch --refresh --flake "$url#$attr" || die "switch failed"
+  with_token "$REBUILD" switch --refresh --flake "$url#$attr" || die "switch failed"
 
   # Can the new system fetch the repository by itself? Its own token, if the
   # repository carries one, takes precedence over the one stored here.
@@ -144,35 +147,26 @@ switch_to_flake() {
 }
 
 FLAKE_ARG=""
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -h | --help)
-      usage
-      exit 0
-      ;;
-    --flake)
-      [ -n "${2:-}" ] || die "--flake needs a value"
-      FLAKE_ARG="$2"
-      shift 2
-      ;;
-    --flake=?*)
-      FLAKE_ARG="${1#--flake=}"
-      shift
-      ;;
-    *)
-      usage >&2
-      exit 2
-      ;;
-  esac
-done
-
-if [ "$(id -u)" -ne 0 ]; then
-  exec /run/wrappers/bin/pkexec "$0" ${FLAKE_ARG:+--flake "$FLAKE_ARG"}
-fi
+case "${1:-}" in
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  --flake)
+    [ $# -eq 2 ] && [ -n "$2" ] || die "--flake takes one value, and no other option"
+    FLAKE_ARG="$2"
+    ;;
+  --flake=?*)
+    [ $# -eq 1 ] || die "--flake takes no other option"
+    FLAKE_ARG="${1#--flake=}"
+    ;;
+esac
 
 if [ -n "$FLAKE_ARG" ]; then
+  if [ "$(id -u)" -ne 0 ]; then
+    exec "${ELEVATE[@]}" "$0" --flake "$FLAKE_ARG"
+  fi
   TOKEN=""
   switch_to_flake "$FLAKE_ARG"
   exit 0
 fi
-

@@ -29,6 +29,12 @@
       };
       url = "github:Avunu/nix-profile-packagekit-backend";
     };
+    nixos-common = {
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+      };
+      url = "github:Avunu/nixos-common/release";
+    };
     nixos-install-helper = {
       inputs = {
         disko.follows = "disko";
@@ -143,6 +149,7 @@
           imports = [
             inputs.disko.nixosModules.disko
             inputs.nix-packagekit.nixosModules.default
+            inputs.nixos-common.nixosModules.default
             ./modules
             {
               nixpkgs.overlays = [
