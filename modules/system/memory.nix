@@ -138,7 +138,7 @@ in
           "vm.dirty_ratio" = mkDefault 10; # default; elevated values increase unreclaimable memory pressure
           # zswap benefits from eager swapping: a page sent to swap lands in
           # its RAM-resident compressed pool first (see the zswap kernel
-          # params in system/storage.nix), which is nearly as cheap as not
+          # params in system/nix.nix), which is nearly as cheap as not
           # swapping at all, and only spills to the disk swap partition once
           # that pool fills. 100 favors swap over reclaim and avoids OOM
           # before the pool is exhausted.
@@ -235,7 +235,7 @@ in
         # default) oomd kills the cgroup with the highest swap usage.
         # This is the earliest trustworthy signal available here: the
         # zswap pool in front of the disk swap partition (see
-        # system/storage.nix) is what fills first under real pressure,
+        # system/nix.nix) is what fills first under real pressure,
         # minutes ahead of the kernel's own OOM reaction — the same
         # dynamic that previously made zram's fill level the leading
         # indicator, before this module switched to zswap. The NixOS
@@ -270,7 +270,7 @@ in
         #
         # MemoryZSwapMax bounds how much of that compressed pool app.slice
         # may hold before overflow spills to the real disk swap partition
-        # (system/storage.nix) instead — which, being genuine disk-backed
+        # (system/nix.nix) instead — which, being genuine disk-backed
         # swap, *does* leave memory.current again. 15%, under the 20%
         # system-wide zswap.max_pool_percent, leaves headroom for other
         # slices while giving a large burst somewhere to go besides

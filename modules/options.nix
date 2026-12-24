@@ -298,7 +298,7 @@ with lib;
           Size of the disk swap partition, in GiB. 0 leaves it out entirely.
 
           zswap sits in front of it (see the `zswap.*` kernel params in
-          system/storage.nix, active whenever this is above 0), compressing
+          system/nix.nix, active whenever this is above 0), compressing
           pages into a RAM-resident pool before the kernel ever touches the
           disk. What the partition actually buys is hibernation, which needs
           a resume device at least as large as RAM, plus somewhere to go

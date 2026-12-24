@@ -47,17 +47,13 @@ in
       };
     };
 
+    # Found as `<hostname>.local`, and finds others the same way.
+    nixosCommon.mdns = {
+      enable = mkDefault true;
+      publish = mkDefault true;
+    };
+
     services = {
-      avahi = {
-        enable = mkDefault true;
-        nssmdns4 = mkDefault true;
-        nssmdns6 = mkDefault true;
-        settings.publish = {
-          publish-addresses = mkDefault true;
-          disable-publishing = mkDefault false;
-          publish-workstation = mkDefault true;
-        };
-      };
       openssh = mkIf cfg.enableSsh {
         enable = true;
         settings = {

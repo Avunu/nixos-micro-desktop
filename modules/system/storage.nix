@@ -286,25 +286,6 @@ in
       # here — root comes from fstab — so nothing is being displaced.
       kernelParams = mkIf (cfg.swapSizeGiB > 0) [
         "resumeflags=x-systemd.device-timeout=${swapDeviceTimeout}"
-        # ── zswap ────────────────────────────────────────────────────
-        # No native NixOS module for this, so it's plain kernel command
-        # line. A RAM-resident compressed cache in front of the swap
-        # partition above: pages get compressed into it first and only
-        # spill to the partition once the pool is full, so the partition
-        # is reached under real pressure rather than on every swap-out.
-        #
-        # lz4 over the zstd default for the same reason system/storage.nix
-        # picked it for zram: cheap decompression matters more than ratio
-        # when CPU is the scarce resource on these machines.
-        #
-        # zsmalloc is the only allocator left as of 6.10 (z3fold and zbud
-        # were both removed) — named explicitly rather than left to
-        # whatever the kernel still defaults to.
-        "zswap.enabled=1"
-        "zswap.compressor=lz4"
-        "zswap.zpool=zsmalloc"
-        "zswap.max_pool_percent=20"
-        "zswap.shrinker_enabled=1"
       ];
 
       # The root filesystem in use is added to this set automatically —
