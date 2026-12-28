@@ -21,6 +21,6 @@ jobs:
   docs:
     permissions:
       contents: read # checkout
-    uses: Avunu/site-docs/.github/workflows/check-docs.yml@e96ad64f4a5b5e55c1e5c41bb7659438e94ac46b # v0.5.0
+    uses: Avunu/site-docs/.github/workflows/check-docs.yml@1ab2e6dc2c0f7efc617a9943ffccb7351747cba6 # v0.7.0
     with:
       path: nixos-micro-desktop
