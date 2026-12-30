@@ -40,9 +40,13 @@ with lib;
       compressionLevel = mkOption {
         default = "fast";
         description = ''
-          How hard the root filesystem compresses. Applies under both
-          `rootFilesystem` values — the zstd level is the one knob the two
-          have in common, and the tiers mean the same thing on either.
+          How hard a btrfs root compresses.
+
+          On f2fs this has no practical effect: files are no longer
+          compressed automatically there, because f2fs compression could
+          stall every fsync on the machine. The level only reaches files
+          something asks f2fs to compress explicitly. See the f2fs profile
+          in `modules/system/storage.nix`.
 
           - `fast`: zstd level 1. Close to free on the CPU, and already most
             of the win — on a real Nix store level 1 alone accounts for
@@ -62,17 +66,12 @@ with lib;
           level.
 
           Unlike `rootFilesystem`, safe to change on an installed machine.
-          Compression is recorded per extent (btrfs) or per cluster (f2fs),
-          so what is already written keeps decompressing exactly as before
-          and the new level applies from the next write on. Nothing is
+          Compression is recorded per extent, so what is already written
+          keeps decompressing exactly as before and the new level applies
+          from the next write on. Nothing is
           recompressed in place — a changed tier shows up as the store turns
-          over, or immediately on a fresh install. On btrfs,
+          over, or immediately on a fresh install.
           `btrfs filesystem defragment -r -czstd` forces the issue.
-
-          On f2fs this also moves the compression cluster size (16/32/64 KB),
-          because f2fs only gains ratio at the higher levels if zstd has more
-          history to work against. btrfs compresses in a fixed 128 KB extent
-          and needs no equivalent.
         '';
         type = types.enum [
           "fast"
@@ -252,16 +251,15 @@ with lib;
         description = ''
           Which filesystem to put on the root partition.
 
-          - `f2fs`: a flat root with transparent zstd compression, a daily
+          - `f2fs`: a flat root without automatic compression, a daily
             fstrim and `nodiscard`. What this module has always installed.
           - `btrfs`: zstd compression via `compress-force`, `discard=async`,
             small files inlined into a single-profile metadata tree, and an
             `@` / `@home` / `@nix` / `@log` subvolume layout.
 
           `f2fs` is still the default, but `btrfs` is where this module is
-          going: it returns what compression saves to `df` rather than only
-          writing fewer bytes, it has subvolumes and snapshots, and it has a
-          fsck worth running. Set it to `btrfs` on new installs unless you
+          going: it compresses and returns what that saves to `df`, it has
+          subvolumes and snapshots, and it has a fsck worth running. Set it to `btrfs` on new installs unless you
           have a reason not to.
 
           Note what this option is NOT. It is an install-time decision: disko
