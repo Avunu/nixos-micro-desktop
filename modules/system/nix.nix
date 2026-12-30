@@ -174,7 +174,7 @@ in
             appstream = {
               enable = mkDefault true;
             };
-            enable = mkDefault true;
+            enable = mkDefault cfg.enablePackageKit;
           };
         };
       };
@@ -296,8 +296,9 @@ in
 
       user = {
         services = {
-          # User profile upgrade service
-          nix-profile-upgrade = {
+          # User profile upgrade service. It upgrades what the nix-profile
+          # PackageKit backend installs, so it goes with that backend.
+          nix-profile-upgrade = mkIf cfg.enablePackageKit {
             after = [ "network-online.target" ];
             description = "Upgrade user nix profile";
             # config.nix.package, not pkgs.nix: a host may run Determinate Nix, whose
@@ -316,7 +317,7 @@ in
           };
         };
         timers = {
-          nix-profile-upgrade = {
+          nix-profile-upgrade = mkIf cfg.enablePackageKit {
             description = "Upgrade user nix profile timer";
             timerConfig = {
               OnCalendar = "hourly";

@@ -169,6 +169,8 @@ Everything lives under `microDesktop.*`. The defaults below are the ones to chec
 
 Four more options, `enableAppImage`, `enableFileIndexing`, `enableFingerprint` and `enableScanning`, are off by default. Each one adds roughly 220 to 400 MB to the system, which is why they are hidden from the installer wizard. Turn on only what the machine needs.
 
+`enablePackageKit` is on by default and hidden from the installer wizard. Set it to `false` on a machine that gets its software another way. That removes the PackageKit daemon, the nix-profile backend, and the hourly `nix profile upgrade --all`.
+
 > [!WARNING]
 > The module sets `networking.firewall.enable` to `false` as a default. It also opens the Miracast sink ports (7236 and 7250) and mDNS, but those rules do nothing while the firewall is off. If the laptop leaves your home network, set `networking.firewall.enable = true` in the flake. The module uses `mkDefault`, so a plain assignment overrides it.
 
