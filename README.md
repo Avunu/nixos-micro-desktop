@@ -5,7 +5,7 @@ A modular NixOS configuration for modern, lean, self-maintaining Wayland desktop
 ## What you get
 
 -   **Three interchangeable shells** on one shared base: Noctalia (on umbriel, or niri), niri with Dux Shell, or GNOME. [Details](#desktop-shells)
--   **Declarative disks** via [disko](https://github.com/nix-community/disko): UEFI or legacy boot, f2fs or btrfs root with zstd, a swap partition for hibernation with zswap in front of it. [Details](#storage)
+-   **Declarative disks** via [disko](https://github.com/nix-community/disko): UEFI or legacy boot, f2fs or btrfs root (zstd on btrfs), a swap partition for hibernation with zswap in front of it. [Details](#storage)
 -   **Self-updating.** A daily `nix flake update` and rebuild runs only when the lock changed and is throttled so it doesn't disturb the session. Weekly GC and store optimisation run alongside it, and the nix profile upgrades hourly. A [CI-fed binary cache](#updates-and-binary-cache) keeps most of this to downloads.
 -   **Software through GNOME Software.** Its PackageKit backend installs to the user's nix profile, so nobody has to touch Nix to add an app.
 -   **Tuned for responsiveness on modest hardware:**
@@ -61,15 +61,15 @@ disko declares the whole partition table, so the module expects to own the disk.
 | diskDevice | /dev/sda | Install target |
 | bootMode | uefi | uefi: systemd-boot on an ESP. legacy: GRUB, BIOS boot partition and ext4 /boot |
 | rootFilesystem | f2fs | f2fs or btrfs. Install-time only, nothing is migrated |
-| compressionLevel | fast | zstd 1 / 6 / 12 (fast / balanced / max). Safe to change later |
+| compressionLevel | fast | btrfs only. zstd 1 / 6 / 12 (fast / balanced / max). Safe to change later |
 | swapSizeGiB | 8 | 0 omits the partition and hibernation |
 
 **f2fs or btrfs.** f2fs is the default for compatibility with existing installs. btrfs is the better choice for a new install:
 
 |  | f2fs | btrfs |
 | --- | --- | --- |
-| Compression | compress_algorithm=zstd:N | compress-force=zstd:N |
-| Freed space | Fewer bytes written, df doesn't move | Returned to the filesystem |
+| Compression | None by default (compress_mode=user) | compress-force=zstd:N |
+| Space saved | None | Returned to the filesystem |
 | Trim | nodiscard and a daily fstrim | discard=async |
 | Layout | One flat root | @, @home, @nix, @log subvolumes |
 

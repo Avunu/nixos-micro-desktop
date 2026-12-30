@@ -4,7 +4,7 @@ description: "Who the nixos-micro-desktop flake suits, how to pick one of its th
 nav_title: Getting started
 order: 1
 tags: [desktop, install, updates]
-updated: 2026-11-24
+updated: 2026-12-30
 ---
 
 This document explains what `nixos-micro-desktop` is, who it is meant for, how to install it, how to choose between its desktop shells, and what it does to keep itself current. Read it before you put the flake on a laptop for yourself or someone close to you.
@@ -23,7 +23,7 @@ It follows `nixos-unstable`, only builds for `x86_64-linux`, and runs without a 
 ## What you get
 
 - Three interchangeable desktop shells on one shared base: Noctalia (on umbriel, or niri), niri with DankMaterialShell (DMS), or GNOME.
-- A disk layout declared with [disko](https://github.com/nix-community/disko): UEFI or legacy boot, an f2fs or btrfs root with zstd compression, and an optional swap partition that supports hibernation.
+- A disk layout declared with [disko](https://github.com/nix-community/disko): UEFI or legacy boot, an f2fs or btrfs root (zstd compression on btrfs), and an optional swap partition that supports hibernation.
 - Automatic maintenance: a daily flake update and rebuild, weekly garbage collection and store deduplication, and an hourly upgrade of each user's package profile.
 - Software installation through GNOME Software, with no Nix knowledge needed.
 - Responsiveness tuning for small machines: the latest kernel, `/tmp` on tmpfs, `systemd-oomd` policies that pick an app to kill before the compositor, a size-limited journal, and CPU, I/O and memory limits on the background rebuild.
@@ -70,7 +70,7 @@ disko declares the whole partition table, so the module expects to own the disk.
 | `diskDevice` | `/dev/sda` | The install target. |
 | `bootMode` | `uefi` | `uefi` uses systemd-boot on a 1 GiB ESP. `legacy` uses GRUB with a BIOS boot partition and a 1 GiB ext4 `/boot`. |
 | `rootFilesystem` | `f2fs` | `f2fs` or `btrfs`. Decided at install time. |
-| `compressionLevel` | `fast` | zstd level 1, 6 or 12 for `fast`, `balanced` and `max`. |
+| `compressionLevel` | `fast` | btrfs only. zstd level 1, 6 or 12 for `fast`, `balanced` and `max`. |
 | `swapSizeGiB` | `8` | `0` leaves out the swap partition and hibernation. |
 
 ### f2fs or btrfs
@@ -79,15 +79,15 @@ The module's own advice is to choose `btrfs` on a new install. `f2fs` stays the 
 
 | | f2fs | btrfs |
 | --- | --- | --- |
-| Compression | `compress_algorithm=zstd:N` | `compress-force=zstd:N` |
-| Freed space | Fewer bytes written, but `df` does not move | Returned to the filesystem |
+| Compression | None by default (`compress_mode=user`) | `compress-force=zstd:N` |
+| Space saved | None | Returned to the filesystem |
 | Trim | `nodiscard` plus a daily `fstrim` | `discard=async` |
 | Layout | One flat root | `@`, `@home`, `@nix` and `@log` subvolumes |
 
 > [!WARNING]
 > `rootFilesystem` is an install-time decision. Changing it on an installed machine migrates and reformats nothing. The disk keeps the filesystem it was formatted with, so you reinstall to switch.
 
-`compressionLevel` is safe to change later. New writes use the new level, and existing data stays as it is. Use `max` only for a machine with a small eMMC disk that downloads its packages from the binary cache, because level 12 compresses far more slowly than level 1.
+`compressionLevel` matters on btrfs and is safe to change later. New writes use the new level, and existing data stays as it is. Use `max` only for a machine with a small eMMC disk that downloads its packages from the binary cache, because level 12 compresses far more slowly than level 1.
 
 ### Swap and hibernation
 

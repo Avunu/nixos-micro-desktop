@@ -100,7 +100,6 @@ let
       };
       f2fs = {
         mountOptions = [
-          "atgc"
           "compress_algorithm=zstd:${toString zstdLevel}"
           # Cluster size, in log2 blocks: 2 = 16KB, 3 = 32KB, 4 = 64KB.
           # Unlike btrfs — which compresses in a fixed 128KB extent and
@@ -111,26 +110,30 @@ let
           "compress_log_size=${toString f2fsClusterLog}"
           "compress_cache" # Cache decompressed pages for hot data (SQLite, desktop apps)
           "compress_chksum"
-          "compress_extension=*" # Compress all files by default
-          # ...except frequently-rewritten small WAL/journal/lock files: recompressing
-          # a whole cluster on every tiny in-place-ish rewrite (SQLite/LevelDB WAL,
-          # systemd journal) is a known GC/checkpoint stall pattern under f2fs, worst
-          # when the volume is mostly full. See linux-f2fs-devel deadlock reports.
-          # f2fs mount options are comma-split at the top level, so each excluded
-          # extension needs its own repeated nocompress_extension=... entry — a single
-          # comma-joined value gets torn into unrecognized tokens and fails root mount.
-          # Each extension is also capped at 7 chars (F2FS_EXTENSION_LEN=8 incl. NUL) —
-          # "sqlite-wal"/"sqlite-shm" (10 chars) overflow that and get rejected with
-          # "invalid extension length/number", failing the mount entirely. Omitted below;
-          # rely on the shorter db-wal/db-shm convention instead.
-          "nocompress_extension=db"
-          "nocompress_extension=db-wal"
-          "nocompress_extension=db-shm"
-          "nocompress_extension=sqlite"
-          "nocompress_extension=ldb"
-          "nocompress_extension=log"
-          "nocompress_extension=journal"
-          "nocompress_extension=lock"
+          # Compress nothing on f2fs's own initiative. Two options used to be
+          # here and must not come back without a kernel fix behind them:
+          #
+          # - compress_extension=* flagged every new file for compression, and
+          #   f2fs takes one filesystem-wide mutex (sbi->writepages) for each
+          #   writeback or fsync of a file it is compressing. One slow writer
+          #   then blocks every other fsync on the machine: hung tasks, and a
+          #   desktop that looks frozen.
+          # - atgc sends rewrites of compressed clusters through a victim
+          #   search that is exempt from max_victim_search. On an aged
+          #   filesystem that walks a very large number of dirty segments,
+          #   with that same mutex held.
+          #
+          # Dropping compress_extension only covers new files: the flag is set
+          # per inode at creation and stays there. compress_mode=user is what
+          # stops files already flagged from being compressed again on every
+          # rewrite. What is already compressed stays readable.
+          #
+          # Excluding the hot files instead is not enough. "sqlite-wal" is
+          # over f2fs's 7-character extension limit and fails the root mount,
+          # and an exclusion is likewise only read when a file is created.
+          #
+          # atgc cannot be switched off by a remount, so this needs a reboot.
+          "compress_mode=user"
           "gc_merge"
           "noatime"
           "nodiscard" # Use scheduled fstrim instead of synchronous discard
@@ -359,9 +362,9 @@ in
                   # the profiles above choose compression and layout on
                   # the merits.
                   #
-                  # This is also why the legacy f2fs root can now carry
-                  # compress_extension=*, which it could not while GRUB
-                  # was reading kernels off it directly.
+                  # It also covers f2fs roots that still hold files
+                  # compressed under the old compress_extension=*, which
+                  # GRUB could not read kernels from directly.
                   boot = {
                     content = {
                       extraArgs = [
