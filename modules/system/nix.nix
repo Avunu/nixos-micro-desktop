@@ -300,12 +300,14 @@ in
           nix-profile-upgrade = {
             after = [ "network-online.target" ];
             description = "Upgrade user nix profile";
-            path = with pkgs; [
-              nix
-              gitMinimal
+            # config.nix.package, not pkgs.nix: a host may run Determinate Nix, whose
+            # nix.conf holds public keys that upstream Nix rejects as invalid.
+            path = [
+              config.nix.package
+              pkgs.gitMinimal
             ];
             serviceConfig = {
-              ExecStart = "${pkgs.nix}/bin/nix profile upgrade --all";
+              ExecStart = "${config.nix.package}/bin/nix profile upgrade --all";
               Restart = "on-failure";
               RestartSec = "120s";
               Type = "oneshot";
