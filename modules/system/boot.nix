@@ -135,15 +135,7 @@ in
     # Both splashes are chosen through microDesktop.bootSplash. bootvine's own
     # module wires it into the initrd and into stage 2.
     services = {
-      bootvine = {
-        enable = mkDefault (cfg.bootSplash == "bootvine");
-        # Defaults to services.kmscon.enable, which is on here (hardware.nix).
-        # Inside kmscon, bootvine 0.5.0 left greetd hanging as it handed the
-        # console over: no greeter until display-manager.service was restarted
-        # by hand. Drawn on the kernel console, as before, kmscon has no part
-        # in that switch.
-        kmscon.enable = mkDefault false;
-      };
+      bootvine.enable = mkDefault (cfg.bootSplash == "bootvine");
     };
 
     console = {
