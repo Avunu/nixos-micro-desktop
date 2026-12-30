@@ -113,6 +113,7 @@ Everything is under `microDesktop.*`. See [modules/options.nix](modules/options.
 | diskDevice, bootMode, rootFilesystem, compressionLevel, swapSizeGiB |  | See Storage |
 | enableSsh, sshPasswordAuth, sshRootLogin | false, true, "yes" | Tighten these if you enable SSH |
 | enableVpn | false | NetworkManager OpenVPN, vpnc, OpenConnect and L2TP plugins |
+| enablePackageKit | true | Software installs through GNOME Software and the nix-profile backend. Set false on a machine that gets software another way. Hidden from the installer wizard |
 | extraPackages | [ ] | System packages for this machine |
 | enableAppImage, enableFileIndexing, enableFingerprint, enableScanning | false | Closure trims, hidden from the installer wizard (about 220–400 MB each) |
 | transparentHugepages | auto | auto, madvise or never. `auto` picks at boot from installed RAM. Hidden from the installer wizard |

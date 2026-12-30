@@ -205,6 +205,23 @@ with lib;
         type = types.bool;
         visible = false;
       };
+      enablePackageKit = mkOption {
+        default = true;
+        description = ''
+          Install software through GNOME Software: the PackageKit daemon, the
+          nix-profile backend that installs from nixpkgs into the user's own
+          profile, and the hourly `nix profile upgrade --all` that keeps that
+          profile current.
+
+          On by default, which is what the desktop ships. Set it to false on a
+          machine that gets its software another way. That drops the daemon,
+          the backend and its search index, the hourly profile upgrade, and the
+          `packagekit` and `gnome-packagekit` packages. GNOME Software stays,
+          because firmware updates reach it through fwupd.
+        '';
+        type = types.bool;
+        visible = false;
+      };
       enableScanning = mkOption {
         default = false;
         description = ''

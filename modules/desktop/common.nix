@@ -97,7 +97,6 @@ in
               ghostty
               glib
               gnome-menus
-              gnome-packagekit
               gnome-software
               gnome-themes-extra
               gst_all_1.gst-libav
@@ -118,7 +117,6 @@ in
               mission-center
               morewaita-icon-theme
               nautilus
-              packagekit
               papers
               ripgrep
               shared-mime-info
@@ -129,6 +127,11 @@ in
               xdg-user-dirs-gtk
               xdg-utils
             ]
+            # The PackageKit client tools, present only with the backend.
+            (lib.optionals cfg.enablePackageKit [
+              gnome-packagekit
+              packagekit
+            ])
             cfg.extraPackages
           ];
         variables = {
