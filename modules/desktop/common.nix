@@ -598,6 +598,11 @@ in
         StandardError = "journal";
         StandardInput = "tty";
         StandardOutput = "tty";
+        # Without a path, the TTY settings below act on /dev/console, which is
+        # whichever VT is in front. At boot that is the splash: TTYVHangup then
+        # hung up the kmscon that bootvine runs in, which could exit without
+        # releasing its VT, and greetd waited forever for the switch to tty1.
+        TTYPath = "/dev/tty1";
         TTYReset = true;
         TTYVHangup = true;
         TTYVTDisallocate = true;
