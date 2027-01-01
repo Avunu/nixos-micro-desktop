@@ -147,7 +147,7 @@ with lib;
         type = types.str;
       };
       # The four enable* options below carry `visible = false`, which keeps
-      # them out of the installer wizard. nixos-install-helper derives its
+      # them out of the installer wizard. nixos-common's installer derives its
       # prompts from this option tree (see lib/options-to-schema.nix), so every
       # visible option becomes a question someone has to answer during install.
       # These four are closure trims for capabilities most machines do not need
@@ -312,8 +312,8 @@ with lib;
         description = ''
           Size of the disk swap partition, in GiB. 0 leaves it out entirely.
 
-          zswap sits in front of it (see the `zswap.*` kernel params in
-          system/nix.nix, active whenever this is above 0), compressing
+          zswap sits in front of it (`boot.zswap` in
+          system/memory.nix, active whenever this is above 0), compressing
           pages into a RAM-resident pool before the kernel ever touches the
           disk. What the partition actually buys is hibernation, which needs
           a resume device at least as large as RAM, plus somewhere to go

@@ -102,7 +102,7 @@ Boot the NixOS installer and do not partition anything, because disko formats th
 
 ### The installer menu
 
-The flake exposes `configure`, `install` and `deploy` apps, plus installer ISOs, built with [nixos-install-helper](https://github.com/Avunu/nixos-install-helper). The installer builds its questionnaire from the `microDesktop.*` options, so the shell, filesystem and disk questions appear automatically. List what the flake offers with:
+The flake exposes `configure`, `install` and `deploy` apps, plus installer ISOs, built with [nixos-common](https://github.com/Avunu/nixos-common). The installer builds its questionnaire from the `microDesktop.*` options, so the shell, filesystem and disk questions appear automatically. List what the flake offers with:
 
 ```bash
 nix flake show github:Avunu/nixos-micro-desktop

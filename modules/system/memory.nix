@@ -137,14 +137,23 @@ in
           "vm.dirty_background_ratio" = mkDefault 5; # Start background writeback early
           "vm.dirty_ratio" = mkDefault 10; # default; elevated values increase unreclaimable memory pressure
           # zswap benefits from eager swapping: a page sent to swap lands in
-          # its RAM-resident compressed pool first (see the zswap kernel
-          # params in system/nix.nix), which is nearly as cheap as not
+          # its RAM-resident compressed pool first (boot.zswap,
+          # below), which is nearly as cheap as not
           # swapping at all, and only spills to the disk swap partition once
           # that pool fills. 100 favors swap over reclaim and avoids OOM
           # before the pool is exhausted.
           "vm.swappiness" = mkDefault 100;
           "vm.vfs_cache_pressure" = mkDefault 50; # Keep inodes/dentries cached longer for SQLite
         };
+      };
+      # A compressed pool in RAM in front of the swap partition. lz4 rather than
+      # zstd: cheap decompression matters more than ratio when CPU is the scarce
+      # resource. A changed value is sure to apply only after a reboot: NixOS sets
+      # it in the running kernel too, but one switch late (boot.kernel.sysfs).
+      zswap = {
+        enable = mkDefault (cfg.swapSizeGiB > 0);
+        compressor = mkDefault "lz4";
+        maxPoolPercent = mkDefault 20;
       };
     };
 

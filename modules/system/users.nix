@@ -10,27 +10,7 @@ let
 in
 {
   config = {
-    documentation = {
-      doc = {
-        enable = mkDefault false;
-      };
-      enable = mkDefault false;
-      man = {
-        enable = mkDefault false;
-      };
-      nixos = {
-        enable = mkDefault false;
-      };
-    };
-
     environment = {
-      # NixOS installs perl, rsync and strace on every system by default. This
-      # is a desktop provisioned through the software centre, not a box anyone
-      # is meant to debug over SSH, and perl alone is 104 MB — kept alive until
-      # now mostly by the full git package that users.nix no longer uses.
-      # Anything that genuinely needs one of these still gets it as a
-      # dependency; this only stops them being installed unconditionally.
-      defaultPackages = mkDefault [ ];
       shells = with pkgs; [
         bash
         fish
@@ -39,22 +19,6 @@ in
 
     i18n = {
       defaultLocale = cfg.locale;
-      # Build the locale archive for the locales this system actually selects
-      # rather than for all ~500 of them. The full archive is 222 MB and is
-      # pulled into every system closure through LOCALE_ARCHIVE; the trimmed
-      # one is a few MB.
-      #
-      # C.UTF-8 is listed alongside the configured locale because systemd units
-      # and build tooling fall back to it, and a locale that is not in the
-      # archive silently degrades to C/POSIX collation.
-      #
-      # This is one of the few changes here that costs a local build: the
-      # override is a cache miss, so glibc-locales compiles on the machine once
-      # per glibc bump. It is minutes, not hours, and it is bounded.
-      supportedLocales = mkDefault [
-        "C.UTF-8/UTF-8"
-        "${cfg.locale}/UTF-8"
-      ];
     };
 
     programs = {

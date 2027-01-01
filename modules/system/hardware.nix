@@ -28,13 +28,8 @@ let
     "netronome" # 141M  — Netronome SmartNICs
     "qcom" # 462M  — Qualcomm SoCs: phones, SBCs, Windows-on-ARM
     "qed" # 21M   — QLogic FastLinQ datacentre NICs
-  ];
-
-  # Nested exclusions, removed after the copy rather than skipped during it.
-  # The copy loop below works on top-level entries, and mrvl/ is the one tree
-  # worth splitting: 72M of it is Prestera datacentre switch firmware while the
-  # rest is Marvell wifi/bluetooth for laptops and Chromebooks.
-  firmwareNestedExclusions = [
+    # mrvl/ is the one tree worth splitting: the rest of it is Marvell
+    # wifi/bluetooth for laptops and Chromebooks.
     "mrvl/prestera" # 72M — Marvell Prestera datacentre switch ASICs
   ];
 in
@@ -72,70 +67,11 @@ in
       };
     };
 
-    # ── Closure trims applied as package overrides ────────────────
+    # ── Closure trims ─────────────────────────────────────────────
+    nixosCommon.firmware.exclude = firmwareExclusions;
+
     nixpkgs.overlays = [
       (_final: prev: {
-        # Trim linux-firmware.
-        #
-        # Overriding the PACKAGE rather than `hardware.firmware`: that option
-        # is a list NixOS also fills with the small odd firmwares (ipw2200,
-        # rt5677, zd1211, rtl8192su, rtl8761b for USB bluetooth). mkForce over
-        # the list would take those with it; this leaves the list alone.
-        #
-        # The trim is applied to the COMPRESSED package and compression is then
-        # declined. NixOS runs every firmware package through
-        # compressFirmwareZstd — zstd -19 over 1.8 GB. Doing it in this order
-        # means the expensive half is the one Hydra already built and the binary
-        # cache already has; `passthru.compressFirmware = false` is the udev
-        # module's own opt-out (services/hardware/udev.nix) and is what stops it
-        # being redone locally on every bump.
-        #
-        # Exclusions rather than an allow-list, deliberately: 585 firmware files
-        # sit loose at the top of lib/firmware (iwlwifi's .ucode among them) and
-        # more sit in small directories nobody thinks to name. An allow-list has
-        # to be complete, and the failure mode for an incomplete one is a device
-        # that silently does not work.
-        linux-firmware =
-          let
-            # The exact derivation the udev module would have produced, so this
-            # is a cache hit rather than a local zstd -19 run.
-            compressed = prev.compressFirmwareZstd prev.linux-firmware;
-          in
-          prev.runCommand "linux-firmware-desktop"
-            {
-              passthru = {
-                compressFirmware = false;
-                inherit (prev.linux-firmware) version;
-              };
-              inherit (prev.linux-firmware) meta;
-            }
-            ''
-              # A real copy, and it has to be. Symlinks would still point at the
-              # full package and keep every byte of it in the closure — saving
-              # nothing — and hard links are refused outright, since nix
-              # bind-mounts the store into the build sandbox as a separate
-              # device ("Invalid cross-device link").
-              #
-              # So this writes the ~950 MB it keeps. That is I/O, not
-              # compression and not compilation, and it happens once per
-              # linux-firmware bump. Copying only the kept entries rather than
-              # copying everything and deleting after is the difference between
-              # writing 950 MB and writing 1.8 GB.
-              #
-              # Internal symlinks are relative (compressFirmwareZstd keeps them
-              # that way), so they survive the copy and carry no reference back
-              # to the original.
-              mkdir -p $out/lib/firmware
-              for entry in ${compressed}/lib/firmware/*; do
-                case " ${concatStringsSep " " firmwareExclusions} " in
-                  *" $(basename "$entry") "*) continue ;;
-                esac
-                cp -r "$entry" $out/lib/firmware/
-              done
-              chmod -R u+w $out/lib/firmware
-              ${concatMapStringsSep "\n" (p: ''rm -rf "$out/lib/firmware/${p}"'') firmwareNestedExclusions}
-            '';
-
         # Ship one mbrola voice per language instead of all of them: 644 MB
         # down to 260 MB, and the 644 MB version is the second largest thing on
         # the system.
@@ -215,14 +151,8 @@ in
         enable = mkDefault true;
       };
       journald = {
-        # systemd's default is 10% of the filesystem, capped at 4 GB, which on
-        # a modern disk means the journal grows to gigabytes of archived boots
-        # before anything reclaims it. The scheduled rebuild in system/nix.nix
-        # makes this system unusually chatty, so bound it explicitly.
-        settings.Journal = mkDefault {
-          SystemMaxUse = "512M";
-          SystemMaxFileSize = "64M";
-        };
+        # The size cap is nixosCommon.slim's (nix.nix).
+        settings.Journal.SystemMaxFileSize = mkDefault "64M";
       };
       kmscon = {
         config = {
@@ -232,14 +162,6 @@ in
       };
       libinput = {
         enable = mkDefault true;
-      };
-      # Nothing here writes to /var/log. The generated logrotate config has two
-      # stanzas, both monthly, for /var/log/btmp and /var/log/wtmp — and NixOS
-      # schedules it hourly and runs a config check at every boot and every
-      # nixos-rebuild switch, which on this system is daily. journald
-      # bounds its own storage above.
-      logrotate = {
-        enable = mkDefault false;
       };
       power-profiles-daemon = {
         enable = mkDefault true;

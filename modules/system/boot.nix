@@ -110,11 +110,6 @@ in
       plymouth = {
         enable = mkDefault (cfg.bootSplash == "plymouth");
       };
-      # boot.supportedFilesystems lives in system/storage.nix: which drivers
-      # and tools are worth carrying follows from microDesktop.rootFilesystem.
-      swraid = {
-        enable = mkDefault false;
-      };
       # /tmp on tmpfs. The root filesystem carries transparent zstd
       # compression under either microDesktop.rootFilesystem, so every
       # short-lived temp file written there would be compressed on the way in
