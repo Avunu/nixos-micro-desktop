@@ -29,7 +29,7 @@ A modular NixOS configuration for modern, lean, self-maintaining Wayland desktop
     -   Trimmed `linux-firmware` and locale archive to keep the closure small.
 -   **Shared desktop services:** PipeWire, NetworkManager (VPN plugins opt-in), Avahi, CUPS with browsed, Miracast sink, GNOME keyring and online accounts, XDG portals, nix-ld, fish and Ghostty.
 -   **Input method:** fcitx5 clipboard history (`Super+V`) and emoji picker (`Super+.`), with a patched 20-row clipboard page and a Material theme.
--   **Unattended or guided install** through [nixos-install-helper](https://github.com/Avunu/nixos-install-helper). The installer menu is generated from the `microDesktop.*` options, so new options show up in it automatically.
+-   **Unattended or guided install** through [nixos-common](https://github.com/Avunu/nixos-common). The installer menu is generated from the `microDesktop.*` options, so new options show up in it automatically.
 
 ## Desktop shells
 
@@ -80,7 +80,7 @@ disko declares the whole partition table, so the module expects to own the disk.
 
 Boot the NixOS installer and **don't partition anything**, because disko formats the disk. Then use either route.
 
-**Installer helper.** The flake exposes `apps` (configure, install, deploy) and ISOs from nixos-install-helper, with a menu derived from `microDesktop.*`:
+**Installer helper.** The flake exposes `apps` (configure, install, deploy) and ISOs from nixos-common, with a menu derived from `microDesktop.*`:
 
 ```sh
 nix flake show github:Avunu/nixos-micro-desktop

@@ -10,9 +10,14 @@
   # would like to add a party who can sign store paths". Same key as
   # modules/system/nix.nix; keep them equal.
   nixConfig = {
-    extra-substituters = [ "https://nixos-micro-desktop.cachix.org" ];
+    extra-substituters = [
+      "https://nixos-micro-desktop.cachix.org"
+      # Determinate Nix, which cache.nixos.org does not have.
+      "https://install.determinate.systems"
+    ];
     extra-trusted-public-keys = [
       "nixos-micro-desktop.cachix.org-1:Azi3atXTHyECtU/pvC6nvWDoF1BeTuczu8RT3+Yt7ds="
+      "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM="
     ];
   };
 
@@ -29,18 +34,13 @@
       };
       url = "github:Avunu/nix-profile-packagekit-backend";
     };
+    # The shared system modules (nixosCommon.*) and the installer.
     nixos-common = {
-      inputs = {
-        nixpkgs.follows = "nixpkgs";
-      };
-      url = "github:Avunu/nixos-common/release";
-    };
-    nixos-install-helper = {
       inputs = {
         disko.follows = "disko";
         nixpkgs.follows = "nixpkgs";
       };
-      url = "github:Avunu/nixos-install-helper";
+      url = "github:Avunu/nixos-common/release";
     };
     nixpkgs = {
       url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -80,7 +80,7 @@
       # unattended / guided ISOs plus a nixos-anywhere deploy. The whole
       # installer surface is this one call. microDesktop.desktopShell is an
       # enum, so it shows up in the wizard as a choice automatically.
-      ih = inputs.nixos-install-helper.lib.mkProject {
+      ih = inputs.nixos-common.lib.mkProject {
         diskName = "main";
         flakeStyle = "local";
         hints = {
@@ -93,7 +93,7 @@
       };
     in
     {
-      # ── Installer (via nixos-install-helper) ─────────────────────────────────
+      # ── Installer (nixos-common's lib.mkProject) ─────────────────────────────────
       # install / installTemplate systems, the unattended + guided ISOs, and the
       # configure / install / deploy apps — all derived from microDesktop.*.
       apps = ih.apps;
@@ -141,10 +141,16 @@
         };
       };
 
+      # nixos-common's installer functions (mkProject, mkHost, agenixKeyPath) and its module,
+      # below, for a flake built on this desktop: it then needs no nixos-common input of its
+      # own, and cannot have a second copy of the modules.
+      lib = inputs.nixos-common.lib;
+
       # The desktop itself lives in ./modules — see modules/default.nix for the
       # import list and modules/options.nix for the microDesktop.* surface.
       # Everything here is what needs flake inputs in scope.
       nixosModules = {
+        inherit (inputs.nixos-common.nixosModules) installHelper;
         microDesktop = {
           imports = [
             inputs.disko.nixosModules.disko

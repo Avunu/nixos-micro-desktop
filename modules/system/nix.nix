@@ -103,9 +103,16 @@ in
         # repository; CI pushes with an auth token alone. Priority 42 sits
         # behind cache.nixos.org (40) and nix-community (41). Same key as
         # `nixConfig` in flake.nix; keep them equal.
-        extra-substituters = [ "https://nixos-micro-desktop.cachix.org?priority=42" ];
+        #
+        # Determinate Nix is not in cache.nixos.org: without its cache, a machine that moves to it
+        # compiles it. Once there, its daemon adds the cache by itself.
+        extra-substituters = [
+          "https://nixos-micro-desktop.cachix.org?priority=42"
+          "https://install.determinate.systems"
+        ];
         extra-trusted-public-keys = [
           "nixos-micro-desktop.cachix.org-1:Azi3atXTHyECtU/pvC6nvWDoF1BeTuczu8RT3+Yt7ds="
+          "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM="
         ];
         use-xdg-base-directories = true;
       };
@@ -117,11 +124,20 @@ in
         # Covers child builds too, not just the daemon, because each build gets a
         # child cgroup of the daemon's unit. It throttles, and fails no build.
         memoryHigh = mkDefault "40%";
+        # memory.nix keeps an out-of-memory event from selecting the compositor; this is
+        # the same idea for CPU and I/O. It also puts build scratch in /var/tmp, which has
+        # to go together with the ceiling: boot.nix puts /tmp on tmpfs.
+        background = true;
         trustedUsers = [
           cfg.username
           "@wheel"
         ];
       };
+
+      # NixOS defaults nothing here uses: documentation, perl/rsync/strace, logrotate, mdadm,
+      # the locales and filesystems this machine does not have. On by item; a host turns one
+      # back on with the plain NixOS option, or `nixosCommon.slim.<item> = false`.
+      slim.enable = true;
 
       # `system-upgrade`, and the daily run of it. A rebuild was measured holding
       # its whole memory ceiling (25% of RAM) throughout, 1.9 GB on an 8 GB laptop
@@ -148,14 +164,6 @@ in
           }:$PATH
         ''
         + builtins.readFile ./system-upgrade.sh;
-      };
-
-      # lz4 rather than zstd: cheap decompression matters more than ratio when CPU
-      # is the scarce resource. vm.swappiness is in memory.nix.
-      zswap = {
-        enable = mkDefault (cfg.swapSizeGiB > 0);
-        compressor = mkDefault "lz4";
-        swappiness = null;
       };
     };
 
@@ -189,36 +197,6 @@ in
 
     systemd = {
       services = {
-        # ── Resource guards ───────────────────────────────────────
-        #
-        # memory.nix already keeps an out-of-memory event from selecting the
-        # compositor. This is the same idea on the two axes it does not cover:
-        # CPU and I/O. The offender it is aimed at is this module's own scheduled
-        # rebuild — a `nixos-rebuild switch` against nixpkgs-unstable can
-        # substitute or build several gigabytes without warning, and the
-        # resulting page-cache eviction is felt as a session that stops
-        # repainting long before anything is close to being OOM-killed.
-        #
-        # MemoryHigh rather than MemoryMax throughout: this should throttle
-        # reclaim, not fail the build.
-        nix-daemon = {
-          # Build scratch goes to /var/tmp, not /tmp.
-          #
-          # boot.nix puts /tmp on tmpfs, and tmpfs pages are charged to whoever
-          # allocated them — so an unpacked source tree under /tmp counts
-          # against the MemoryHigh below, and reclaiming it pushes that tree
-          # into the zswap pool. That is one part of the system compressing
-          # into RAM exactly what another part is standing by to compress
-          # onto a disk that has room. These two settings have to move
-          # together.
-          environment.TMPDIR = mkDefault "/var/tmp";
-          serviceConfig = {
-            CPUWeight = mkDefault 50;
-            IOWeight = mkDefault 50;
-            # MemoryHigh is nixosCommon.nix.memoryHigh, below.
-          };
-        };
-
         nix-optimise = {
           # Nice and the idle CPU class keep it off the processor, and the idle
           # I/O class would keep it off the disk — but only under BFQ, which

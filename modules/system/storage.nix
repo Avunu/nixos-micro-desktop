@@ -290,24 +290,6 @@ in
       kernelParams = mkIf (cfg.swapSizeGiB > 0) [
         "resumeflags=x-systemd.device-timeout=${swapDeviceTimeout}"
       ];
-
-      # The root filesystem in use is added to this set automatically —
-      # nixpkgs derives it from `fileSystems` at normal priority, which
-      # would quietly override an mkDefault false here — so the one that
-      # is mounted arrives on its own regardless. The point of naming
-      # both is the *other* one: it keeps the unused driver, its initrd
-      # module and its userspace tools (btrfs-progs / f2fs-tools) off a
-      # machine that will never mount it. ext3 is covered by the ext4
-      # driver either way, and ext4 itself stays because legacy boot
-      # puts /boot on it.
-      supportedFilesystems = {
-        btrfs = mkDefault (cfg.rootFilesystem == "btrfs");
-        ext3 = mkDefault false;
-        f2fs = mkDefault (cfg.rootFilesystem == "f2fs");
-        ntfs3 = mkDefault false;
-        xfs = mkDefault false;
-        zfs = mkDefault false;
-      };
     };
 
     # ── Disk layout (disko) ───────────────────────────────────────
